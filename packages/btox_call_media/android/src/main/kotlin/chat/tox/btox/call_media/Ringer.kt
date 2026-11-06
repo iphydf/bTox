@@ -10,7 +10,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
-/** As the ringer mode allows, for when bTox shows the call itself rather than its notification. */
+/**
+ * Ring and vibrate according to the ringer mode when bTox shows the call directly instead of a
+ * notification.
+ */
 internal class Ringer(private val context: Context) {
     private val attributes =
         AudioAttributes.Builder()
@@ -61,7 +64,7 @@ internal class Ringer(private val context: Context) {
     }
 
     private companion object {
-        // Off, on, off, and over again, in milliseconds.
+        // Repeating vibration pattern (off, on, off) in milliseconds.
         val VIBRATION = longArrayOf(0, 1000, 1000)
     }
 }

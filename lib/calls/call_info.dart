@@ -6,13 +6,13 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'call_info.freezed.dart';
 
 enum CallPhase {
-  /// Ours, ringing at the friend's.
+  /// Outgoing call ringing on the friend's side.
   calling,
 
-  /// The friend's, ringing here.
+  /// Incoming call ringing on this device.
   ringing,
 
-  /// Answered here, until the protocol says it's connected.
+  /// Answered on this device; waiting for the protocol to connect.
   connecting,
   active,
 }

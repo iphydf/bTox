@@ -32,7 +32,7 @@ final class BtoxApp extends HookConsumerWidget {
           brightness: Brightness.dark,
         ),
       ),
-      // Browsers have no calls, nor the isolate ports they go through.
+      // Web browsers do not support calls or the isolate ports needed for them.
       builder: (context, child) => leaveSystemSwipes(
         context,
         AnyPlatform.instance.isWeb

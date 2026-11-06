@@ -1,7 +1,6 @@
 import 'package:btox/db/database.dart';
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/logger.dart';
-import 'package:btox/models/crypto.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/pages/link_account_page.dart';
 import 'package:btox/providers/tox.dart';
@@ -45,7 +44,8 @@ final class CreateProfilePage extends HookConsumerWidget {
           ),
         ],
       ),
-      // The keyboard, a small screen or large text may not leave it room.
+      // Allow scrolling when the keyboard, screen size, or large text leaves
+      // too little room.
       body: SingleChildScrollView(
         child: Column(
           children: [
@@ -66,15 +66,16 @@ final class CreateProfilePage extends HookConsumerWidget {
               onPressed: creating.value
                   ? null
                   : () async {
-                      // A second tap can come before the button is disabled.
+                      // Guard against a second tap before the button is
+                      // disabled.
                       if (creating.value) {
                         return;
                       }
                       creating.value = true;
                       _logger.d('Creating new profile');
                       final created = await ref.write(context, (db) async {
-                        final (secretKey, publicKey) = await ref.read(
-                          newKeyPairProvider.future,
+                        final (secretKey, publicKey, nospam) = await ref.read(
+                          newIdentityProvider.future,
                         );
                         await db.transaction(() async {
                           final id = await db.addProfile(
@@ -85,7 +86,7 @@ final class CreateProfilePage extends HookConsumerWidget {
                               ),
                               secretKey: secretKey,
                               publicKey: publicKey,
-                              nospam: ToxAddressNospam(0),
+                              nospam: nospam,
                             ),
                           );
                           await db.signIn(id);

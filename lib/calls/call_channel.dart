@@ -20,7 +20,7 @@ const _callsTopic = 'calls';
 
 String _videoTopic(VideoView view) => 'video-${view.name}';
 
-/// This isolate's calls, for the UI, which may run in another isolate.
+/// Expose calls in this isolate to the UI (which may run in another isolate).
 final class CallHost {
   static final instance = CallHost._();
 

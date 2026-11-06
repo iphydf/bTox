@@ -20,7 +20,7 @@ void main() {
   final myToxId = ToxAddress.fromString(
     String.fromCharCodes(Iterable.generate(76, (_) => '0'.codeUnits.first)),
   );
-  // All 1s, but with a valid checksum.
+  // Use all 1s with a valid checksum.
   final friendToxId = ToxAddress.fromString('${'1' * 72}0000');
 
   testWidgets('Jump through all the screens', (WidgetTester tester) async {
@@ -45,8 +45,8 @@ void main() {
             overrides: [
               bootstrapNodesProvider.overrideWith(fakeBootstrapNodesProvider),
               databaseProvider.overrideWith((ref) => db),
-              newKeyPairProvider.overrideWith(
-                (ref) => (mySecretKey, myPublicKey),
+              newIdentityProvider.overrideWith(
+                (ref) => (mySecretKey, myPublicKey, myToxId.nospam),
               ),
               toxProvider(
                 mySecretKey,
@@ -76,6 +76,8 @@ void main() {
         );
 
         await tester.tap(find.byKey(const Key('addContactButton')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.person_add_outlined));
         await tester.pumpAndSettle();
 
         await expectLater(

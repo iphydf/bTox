@@ -77,13 +77,14 @@ def glyph_mask(im):
                            for x, y in hole):
                     yield hole
 
-    # Only the speech bubble above the lock body stays transparent inside the
-    # glyph; the bee's dark details share its colour and touch its tail.
+    # Only the speech bubble above the lock body should remain transparent
+    # inside the glyph. The dark bee details share that colour and touch the
+    # speech bubble tail.
     for hole in list(enclosed_holes()):
         for x, y in hole:
             if y > 0.49 * h:
                 mask[y][x] = True
-    # Then fill what that cut off from the bubble (e.g. the antenna tips).
+    # Then fill any small holes cut off from the bubble (e.g. antenna tips).
     for hole in list(enclosed_holes()):
         if len(hole) < 0.005 * w * h:
             for x, y in hole:
@@ -107,7 +108,7 @@ def save_launcher_layers(im, mask, alpha):
         math.hypot(x - cx, y - cy) for y in range(h) for x in range(w)
         if mask[y][x])
 
-    # Fit the glyph's farthest pixel on the safe-zone circle.
+    # Fit the farthest pixel of the glyph onto the safe-zone circle.
     scale = SAFE_ZONE / 2 * LAYER_SIZE / radius
     glyph = im.copy()
     glyph.putalpha(alpha)
@@ -129,7 +130,7 @@ def save_launcher_layers(im, mask, alpha):
     monochrome.putalpha(foreground.split()[3])
     monochrome.save(f"{LAUNCHER_DIR}/monochrome.png", optimize=True)
 
-    # The round icon's vertical gradient, sampled down its centre column.
+    # Sample the vertical gradient of the round icon down the centre column.
     px = im.load()
     column = [
         px[w // 2, y][:3] for y in range(h)
@@ -150,8 +151,8 @@ def save_notification_icons(alpha):
     :param alpha:
 
     """
-    # The silhouette fills the 24dp canvas edge to edge; Android adds the
-    # padding around it.
+    # Fill the 24dp canvas edge to edge because Android adds the surrounding
+    # padding.
     glyph = alpha.crop(alpha.getbbox())
     for bucket, density in DENSITIES:
         n = round(24 * density)

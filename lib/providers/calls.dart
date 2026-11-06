@@ -1,6 +1,6 @@
 import 'package:btox/calls/call_channel.dart';
 import 'package:btox/calls/call_info.dart';
-import 'package:btox/messages/message_format.dart';
+import 'package:btox/messages/message_text.dart';
 import 'package:btox/models/chat_log.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/crypto.dart';
@@ -20,8 +20,8 @@ part 'calls.g.dart';
 @Riverpod(keepAlive: true)
 Stream<List<CallInfo>> calls(Ref ref) => watchCalls();
 
-/// This device runs it, or its home device is online and connects calls to
-/// it.
+/// Return whether [profile] can call (always false on web). True locally or
+/// when an online home device relays calls.
 @riverpod
 bool canCall(Ref ref, Id<Profiles> profile) {
   if (AnyPlatform.instance.isWeb) {
@@ -45,7 +45,7 @@ typedef CallRecord = ({ChatSummary chat, ChatEntry entry});
 Stream<List<(EventId, SyncEvent)>> _callEvents(Ref ref, Id<Profiles> id) =>
     watchDb(ref, (db) => db.watchCalls(id));
 
-/// The latest first.
+/// Return call history, newest first.
 @riverpod
 List<CallRecord> callHistory(Ref ref, Id<Profiles> profile) {
   final chats = {
@@ -63,7 +63,7 @@ List<CallRecord> callHistory(Ref ref, Id<Profiles> profile) {
   };
   return [
     for (final (id, event) in events)
-      if ((chats[event.graph], entryOf(id, event, MessageFormats.none))
+      if ((chats[event.graph], entryOf(id, event, MessageTexts.plain))
           case (final chat?, final entry?) when event.content is Call)
         (
           chat: chat,

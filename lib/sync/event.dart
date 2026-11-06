@@ -1,16 +1,16 @@
 import 'dart:typed_data';
 
-import 'package:btox/ffi/toxcore.dart' show Tox_Message_Type;
 import 'package:btox/models/crypto.dart';
 import 'package:btox/sync/codec.dart';
 import 'package:btox/sync/fact.dart';
 import 'package:btox/sync/setting.dart';
 import 'package:drift/drift.dart' show TypeConverter;
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:toxcore/tox.dart';
 
 part 'event.freezed.dart';
 
-/// An event with its ID and the bytes that name it.
+/// An event paired with its ID and raw encoded bytes (which determine the ID).
 typedef NewEvent = (EventId, SyncEvent, Uint8List);
 
 const eventVersion = 3;
@@ -26,6 +26,15 @@ const _tagFileEnded = 6;
 const _tagFileAnswered = 7;
 const _tagCall = 8;
 const _tagCallEnded = 9;
+const _tagReceivedPrivately = 10;
+const _tagSendPrivately = 11;
+const _tagPeerJoined = 12;
+const _tagPeerLeft = 13;
+const _tagPeerRenamed = 14;
+const _tagTopicSet = 15;
+const _tagTitleSet = 16;
+const _tagModerated = 17;
+const _tagRefused = 18;
 const _tagWantFriend = 64;
 const _tagUnwantFriend = 65;
 const _tagReadUpTo = 66;
@@ -39,6 +48,14 @@ const _tagAnswerInvite = 73;
 const _tagInviteJoined = 74;
 const _tagSetting = 75;
 const _tagClearSetting = 76;
+const _tagDevice = 77;
+const _tagDeviceGone = 78;
+const _tagNewChat = 79;
+const _tagJoinChat = 80;
+const _tagInviteToChat = 81;
+const _tagChatJoined = 82;
+const _tagPushEndpoint = 83;
+const _tagDeviceInfo = 84;
 
 const _kindNormal = 0;
 const _kindAction = 1;
@@ -46,7 +63,7 @@ const _kindAction = 1;
 const _chatGroup = 0;
 const _chatConference = 1;
 
-/// What a [ChatId] is of.
+/// The kind of chat a [ChatId] identifies.
 enum ChatKind { group, conference }
 
 @freezed
@@ -56,11 +73,22 @@ sealed class ChatId with _$ChatId {
 
   const ChatId._();
 
-  /// The graph of its conversation.
+  /// The graph ID for this conversation.
   GraphId get graph => switch (this) {
     GroupChat(:final id) => GraphId.group(id),
     ConferenceChat(:final id) => GraphId.conference(id),
   };
+}
+
+/// An account that a client holds: [account] is the key of its home, and
+/// [home] is true if the client is that home.
+@freezed
+abstract class HeldAccount with _$HeldAccount {
+  const factory HeldAccount({
+    required PublicKey account,
+    required String name,
+    required bool home,
+  }) = _HeldAccount;
 }
 
 @freezed
@@ -68,12 +96,12 @@ sealed class EventContent with _$EventContent {
   const factory EventContent.wantFriend({
     required PublicKey pk,
     String? requestMessage,
-    // With [pk], the address a friend request goes to.
+    // Combined with [pk] to form the friend request address.
     ToxAddressNospam? nospam,
   }) = WantFriend;
   const factory EventContent.unwantFriend({required PublicKey pk}) =
       UnwantFriend;
-  // Messages in [graph] up to [event], whose rank is [rank], have been read.
+  // Records that messages in [graph] up to [event] (rank [rank]) were read.
   const factory EventContent.readUpTo({
     required GraphId graph,
     required EventId event,
@@ -92,57 +120,115 @@ sealed class EventContent with _$EventContent {
     required PublicKey intoBot,
     required bool merged,
   }) = MergeChat;
-  // [bot] in [chat] relays messages from another chat as `<name> text`, or
-  // no more where [relays] is false.
+  // Mark [bot] in [chat] as relaying messages from another chat as
+  // `<name> text` (or stop marking it when [relays] is false).
   const factory EventContent.relayBot({
     required ChatId chat,
     required PublicKey bot,
     required bool relays,
   }) = RelayBot;
-  // What Tox says [subject] has.
+  // A fact reported by Tox for [subject].
   const factory EventContent.fact({
     required Subject subject,
     required FactValue value,
   }) = FactContent;
-  // What a device wants Tox to say [subject] has.
+  // A fact a device wants Tox to set for [subject].
   const factory EventContent.want({
     required Subject subject,
     required FactValue value,
   }) = Wish;
-  // Friend [from] invites the account to a chat named [name], empty for a
-  // conference. [invite] is what Tox joins it with.
+  // Friend [from] invites the account to a chat named [name] (empty for
+  // conferences). [invite] is the data Tox uses to join.
   const factory EventContent.chatInvite({
     required PublicKey from,
     required ChatKind kind,
     required String name,
     required Uint8List invite,
   }) = ChatInvite;
-  // A device's answer to [invite]: join the chat, with the group's
-  // [password] if it has one, or decline.
+  // Response from a device to [invite]: join the chat (with [password] if
+  // required by the group) or decline.
   const factory EventContent.answerInvite({
     required EventId invite,
     required bool join,
     String? password,
   }) = AnswerInvite;
-  // The home carried out a join of [invite]: the chat it joined, or none
-  // where Tox refused, [needsPassword] where for a missing or wrong password.
+  // Result of the home device joining [invite]. The chat ID is null if Tox
+  // refused. [needsPassword] is true if the password was missing or wrong.
   const factory EventContent.inviteJoined({
     required EventId invite,
     ChatId? chat,
     @Default(false) bool needsPassword,
   }) = InviteJoined;
-  // A message's bytes are as Tox carries them. Only showing them decodes them.
+  // We store raw message bytes as received from Tox and only decode them for
+  // display.
   const factory EventContent.received({
     PublicKey? from,
     required String sender,
     required Uint8List message,
-    required Tox_Message_Type kind,
+    required MessageType kind,
   }) = Received;
   const factory EventContent.send({
     required String sender,
     required Uint8List message,
-    required Tox_Message_Type kind,
+    required MessageType kind,
   }) = Send;
+  // A private message from [from] to the account in a group.
+  const factory EventContent.receivedPrivately({
+    required PublicKey from,
+    required String sender,
+    required Uint8List message,
+    required MessageType kind,
+  }) = ReceivedPrivately;
+  // Ask the home device to send a private message to [to] in a group (handled
+  // the same way as [EventContent.send]).
+  const factory EventContent.sendPrivately({
+    required PublicKey to,
+    required String sender,
+    required Uint8List message,
+    required MessageType kind,
+  }) = SendPrivately;
+  // Chat notice events formatted by clients (recording [by] when known, [name],
+  // and the target peer).
+  const factory EventContent.peerJoined({
+    required PublicKey peer,
+    required String name,
+  }) = PeerJoined;
+  // [name] is what they were last called.
+  const factory EventContent.peerLeft({
+    required PublicKey peer,
+    required String name,
+  }) = PeerLeft;
+  const factory EventContent.peerRenamed({
+    required PublicKey peer,
+    required String old,
+    required String name,
+  }) = PeerRenamed;
+  // Group topic change.
+  const factory EventContent.topicSet({
+    PublicKey? by,
+    required String name,
+    required String topic,
+  }) = TopicSet;
+  // Chat title change (conference title or group name).
+  const factory EventContent.titleSet({
+    PublicKey? by,
+    required String name,
+    required String title,
+  }) = TitleSet;
+  // [peer] got [role], or was kicked where it's null.
+  const factory EventContent.moderated({
+    PublicKey? by,
+    required String name,
+    PublicKey? peer,
+    required String peerName,
+    Role? role,
+  }) = Moderated;
+  // The home took [event] from a device but can't carry it out. The [reason]
+  // says why.
+  const factory EventContent.refused({
+    required EventId event,
+    required String reason,
+  }) = Refused;
   const factory EventContent.sent({required EventId intent}) = Sent;
   const factory EventContent.delivered({required EventId intent}) = Delivered;
   const factory EventContent.notice({required String text}) = Notice;
@@ -152,27 +238,27 @@ sealed class EventContent with _$EventContent {
     required String name,
     required int size,
     required bool incoming,
-    // From a device, the file it asks the home to send.
+    // The blob ID a linked device wants the home device to send.
     BlobId? blob,
   }) = FileStarted;
   const factory EventContent.fileEnded({
     required EventId file,
     required bool ok,
-    // The file's, which the home holds, when it ended well.
+    // The blob ID stored on the home device when the transfer succeeded.
     BlobId? blob,
   }) = FileEnded;
-  // A device's answer to a file offered to the home device.
+  // Response from a device to a file offer received by the home device.
   const factory EventContent.fileAnswered({
     required EventId file,
     required bool accepted,
   }) = FileAnswered;
-  // As it rings.
+  // Recorded when a call begins ringing.
   const factory EventContent.call({
     required String sender,
     required bool incoming,
     required bool video,
   }) = Call;
-  // [declined] where it rang here, so it wasn't missed.
+  // [declined] is true if we declined a ringing call instead of missing it.
   const factory EventContent.callEnded({
     required EventId call,
     Duration? duration,
@@ -189,18 +275,75 @@ sealed class EventContent with _$EventContent {
     required int kind,
   }) = ClearSetting;
 
+  // Register a device on this account with a public key and display name.
+  const factory EventContent.device({
+    required PublicKey pk,
+    required String name,
+  }) = DeviceContent;
+  const factory EventContent.deviceGone({required PublicKey pk}) = DeviceGone;
+  // Ask the home device to create a new chat.
+  const factory EventContent.newChat({
+    required ChatKind kind,
+    required String name,
+    required Privacy privacy,
+  }) = NewChat;
+  // Ask the home device to join a public group by chat ID.
+  const factory EventContent.joinChat({
+    required GroupChatId chatId,
+    String? password,
+  }) = JoinChat;
+  // Asks the home to invite [friend] to [chat].
+  const factory EventContent.inviteToChat({
+    required ChatId chat,
+    required PublicKey friend,
+  }) = InviteToChat;
+  // The home's answer to the [NewChat] or [JoinChat] event [intent]: the chat,
+  // or none if Tox refused.
+  const factory EventContent.chatJoined({
+    required EventId intent,
+    ChatId? chat,
+  }) = ChatJoined;
+  // The Web Push [url] at which the home wakes [device], with the P-256 [key]
+  // and [auth] secret to encrypt for. An empty [url] takes it back.
+  const factory EventContent.pushEndpoint({
+    required PublicKey device,
+    required String url,
+    required Uint8List key,
+    required Uint8List auth,
+  }) = PushEndpointContent;
+  // Describes [device]: the client [app], the [host] (device name of a phone,
+  // host name of a computer), the [os] and the [accounts] the client holds.
+  const factory EventContent.deviceInfo({
+    required PublicKey device,
+    required String app,
+    required String host,
+    required String os,
+    required List<HeldAccount> accounts,
+  }) = DeviceInfoContent;
+
   /// From a newer version: stored and passed on, but not understood.
   const factory EventContent.unknown(int tag) = UnknownContent;
 }
 
-int _kindValue(Tox_Message_Type kind) => switch (kind) {
-  Tox_Message_Type.TOX_MESSAGE_TYPE_ACTION => _kindAction,
+int _kindValue(MessageType kind) => switch (kind) {
+  MessageType.action => _kindAction,
   _ => _kindNormal,
 };
 
-Tox_Message_Type _kindOf(int value) => switch (value) {
-  _kindAction => Tox_Message_Type.TOX_MESSAGE_TYPE_ACTION,
-  _ => Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+MessageType _kindOf(int value) => switch (value) {
+  _kindAction => MessageType.action,
+  _ => MessageType.normal,
+};
+
+int _chatKindValue(ChatKind kind) => switch (kind) {
+  ChatKind.group => _chatGroup,
+  ChatKind.conference => _chatConference,
+};
+
+ChatKind? _chatKindOf(int value) => switch (value) {
+  _chatGroup => ChatKind.group,
+  _chatConference => ChatKind.conference,
+  _ => null,
 };
 
 ArrayWriter encodeChat(ChatId chat) => switch (chat) {
@@ -214,6 +357,11 @@ BlobId? _blob(Fields f) => switch (f.optBin()) {
   null => null,
 };
 
+PublicKey? _key(Fields f) => switch (f.optBin()) {
+  final key? => PublicKey(key),
+  null => null,
+};
+
 ChatId decodeChat(Fields f) => f.variant<ChatId>(
   (kind, chat) => switch (kind) {
     _chatGroup => GroupChat(GroupChatId(chat.bin())),
@@ -223,8 +371,21 @@ ChatId decodeChat(Fields f) => f.variant<ChatId>(
   (_) => throw const FormatException('Unknown chat kind'),
 );
 
-// Each content type is a variant: `[tag, [fields]]`, or `[tag, field]` for
-// one with a single field.
+// Encode each content type as `[tag, [fields]]` (or `[tag, field]` when it has
+// only a single field).
+ArrayWriter _heldAccounts(List<HeldAccount> accounts) {
+  final list = ArrayWriter();
+  for (final held in accounts) {
+    list.array(
+      ArrayWriter()
+        ..bin(held.account.bytes)
+        ..string(held.name)
+        ..flag(held.home),
+    );
+  }
+  return list;
+}
+
 ArrayWriter _encodeContent(EventContent content) {
   ArrayWriter of(int tag, ArrayWriter fields) =>
       ArrayWriter().uint(tag).array(fields);
@@ -274,14 +435,7 @@ ArrayWriter _encodeContent(EventContent content) {
     ),
     ChatInvite(:final from, :final kind, :final name, :final invite) => of(
       _tagChatInvite,
-      f
-          .bin(from.bytes)
-          .uint(switch (kind) {
-            ChatKind.group => _chatGroup,
-            ChatKind.conference => _chatConference,
-          })
-          .string(name)
-          .bin(invite),
+      f.bin(from.bytes).uint(_chatKindValue(kind)).string(name).bin(invite),
     ),
     AnswerInvite(:final invite, :final join, :final password) => of(
       _tagAnswerInvite,
@@ -301,6 +455,60 @@ ArrayWriter _encodeContent(EventContent content) {
     Send(:final sender, :final message, :final kind) => of(
       _tagSend,
       f.string(sender).bin(message).uint(_kindValue(kind)),
+    ),
+    ReceivedPrivately(
+      :final from,
+      :final sender,
+      :final message,
+      :final kind,
+    ) =>
+      of(
+        _tagReceivedPrivately,
+        f.bin(from.bytes).string(sender).bin(message).uint(_kindValue(kind)),
+      ),
+    SendPrivately(:final to, :final sender, :final message, :final kind) => of(
+      _tagSendPrivately,
+      f.bin(to.bytes).string(sender).bin(message).uint(_kindValue(kind)),
+    ),
+    PeerJoined(:final peer, :final name) => of(
+      _tagPeerJoined,
+      f.bin(peer.bytes).string(name),
+    ),
+    PeerLeft(:final peer, :final name) => of(
+      _tagPeerLeft,
+      f.bin(peer.bytes).string(name),
+    ),
+    PeerRenamed(:final peer, :final old, :final name) => of(
+      _tagPeerRenamed,
+      f.bin(peer.bytes).string(old).string(name),
+    ),
+    TopicSet(:final by, :final name, :final topic) => of(
+      _tagTopicSet,
+      f.optBin(by?.bytes).string(name).string(topic),
+    ),
+    TitleSet(:final by, :final name, :final title) => of(
+      _tagTitleSet,
+      f.optBin(by?.bytes).string(name).string(title),
+    ),
+    Moderated(
+      :final by,
+      :final name,
+      :final peer,
+      :final peerName,
+      :final role,
+    ) =>
+      of(
+        _tagModerated,
+        f
+            .optBin(by?.bytes)
+            .string(name)
+            .optBin(peer?.bytes)
+            .string(peerName)
+            .optUint(role?.index),
+      ),
+    Refused(:final event, :final reason) => of(
+      _tagRefused,
+      f.bin(event.bytes).string(reason),
     ),
     Sent(:final intent) => ArrayWriter().uint(_tagSent).bin(intent.bytes),
     Delivered(:final intent) =>
@@ -348,7 +556,46 @@ ArrayWriter _encodeContent(EventContent content) {
       _tagClearSetting,
       addScope(f, scope).uint(kind),
     ),
-    // Never re-encoded: stores keep the bytes they received.
+    DeviceContent(:final pk, :final name) => of(
+      _tagDevice,
+      f.bin(pk.bytes).string(name),
+    ),
+    DeviceGone(:final pk) => ArrayWriter().uint(_tagDeviceGone).bin(pk.bytes),
+    NewChat(:final kind, :final name, :final privacy) => of(
+      _tagNewChat,
+      f.uint(_chatKindValue(kind)).string(name).uint(privacy.index),
+    ),
+    JoinChat(:final chatId, :final password) => of(
+      _tagJoinChat,
+      f.bin(chatId.bytes).optString(password),
+    ),
+    InviteToChat(:final chat, :final friend) => of(
+      _tagInviteToChat,
+      f.array(encodeChat(chat)).bin(friend.bytes),
+    ),
+    ChatJoined(:final intent, :final chat) => of(
+      _tagChatJoined,
+      f.bin(intent.bytes).optArray(chat == null ? null : encodeChat(chat)),
+    ),
+    PushEndpointContent(:final device, :final url, :final key, :final auth) =>
+      of(_tagPushEndpoint, f.bin(device.bytes).string(url).bin(key).bin(auth)),
+    DeviceInfoContent(
+      :final device,
+      :final app,
+      :final host,
+      :final os,
+      :final accounts,
+    ) =>
+      of(
+        _tagDeviceInfo,
+        f
+            .bin(device.bytes)
+            .string(app)
+            .string(host)
+            .string(os)
+            .array(_heldAccounts(accounts)),
+      ),
+    // Never re-encoded; stores retain the exact bytes received.
     UnknownContent(:final tag) => ArrayWriter().uint(tag),
   };
 }
@@ -402,12 +649,8 @@ EventContent _decodeContent(Fields event) => event.variant<EventContent>(
     }),
     _tagChatInvite => c.fields((f) {
       final from = PublicKey(f.bin());
-      final kind = switch (f.uint()) {
-        _chatGroup => ChatKind.group,
-        _chatConference => ChatKind.conference,
-        // A kind of chat this version doesn't know shows nothing.
-        _ => null,
-      };
+      // Ignore invites for chat kinds this version does not support.
+      final kind = _chatKindOf(f.uint());
       final name = f.string();
       final invite = f.bin();
       return kind == null
@@ -440,6 +683,61 @@ EventContent _decodeContent(Fields event) => event.variant<EventContent>(
     _tagSend => c.fields(
       (f) =>
           Send(sender: f.string(), message: f.bin(), kind: _kindOf(f.uint())),
+    ),
+    _tagReceivedPrivately => c.fields(
+      (f) => ReceivedPrivately(
+        from: PublicKey(f.bin()),
+        sender: f.string(),
+        message: f.bin(),
+        kind: _kindOf(f.uint()),
+      ),
+    ),
+    _tagSendPrivately => c.fields(
+      (f) => SendPrivately(
+        to: PublicKey(f.bin()),
+        sender: f.string(),
+        message: f.bin(),
+        kind: _kindOf(f.uint()),
+      ),
+    ),
+    _tagPeerJoined => c.fields(
+      (f) => PeerJoined(peer: PublicKey(f.bin()), name: f.string()),
+    ),
+    _tagPeerLeft => c.fields(
+      (f) => PeerLeft(peer: PublicKey(f.bin()), name: f.string()),
+    ),
+    _tagPeerRenamed => c.fields(
+      (f) => PeerRenamed(
+        peer: PublicKey(f.bin()),
+        old: f.string(),
+        name: f.string(),
+      ),
+    ),
+    _tagTopicSet => c.fields(
+      (f) => TopicSet(by: _key(f), name: f.string(), topic: f.string()),
+    ),
+    _tagTitleSet => c.fields(
+      (f) => TitleSet(by: _key(f), name: f.string(), title: f.string()),
+    ),
+    // Ignore unknown role values from newer versions.
+    _tagModerated => c.fields((f) {
+      final by = _key(f);
+      final name = f.string();
+      final peer = _key(f);
+      final peerName = f.string();
+      final role = f.opt((v) => (known: knownEnum(Role.values, v)));
+      return role != null && role.known == null
+          ? null
+          : Moderated(
+              by: by,
+              name: name,
+              peer: peer,
+              peerName: peerName,
+              role: role?.known,
+            );
+    }),
+    _tagRefused => c.fields(
+      (f) => Refused(event: EventId(f.bin()), reason: f.string()),
     ),
     _tagSent => Sent(intent: EventId(c.bin())),
     _tagDelivered => Delivered(intent: EventId(c.bin())),
@@ -481,6 +779,56 @@ EventContent _decodeContent(Fields event) => event.variant<EventContent>(
     _tagClearSetting => c.fields(
       (f) => ClearSetting(scope: readScope(f), kind: f.uint()),
     ),
+    _tagDevice => c.fields(
+      (f) => DeviceContent(pk: PublicKey(f.bin()), name: f.string()),
+    ),
+    _tagDeviceGone => DeviceGone(pk: PublicKey(c.bin())),
+    // Ignore chat creation events with an unknown kind or privacy setting.
+    _tagNewChat => c.fields((f) {
+      final kind = _chatKindOf(f.uint());
+      final name = f.string();
+      final privacy = switch (f.uint()) {
+        final p when p < Privacy.values.length => Privacy.values[p],
+        _ => null,
+      };
+      return kind == null || privacy == null
+          ? null
+          : NewChat(kind: kind, name: name, privacy: privacy);
+    }),
+    _tagJoinChat => c.fields(
+      (f) => JoinChat(chatId: GroupChatId(f.bin()), password: f.optString()),
+    ),
+    _tagInviteToChat => c.fields(
+      (f) => InviteToChat(chat: decodeChat(f), friend: PublicKey(f.bin())),
+    ),
+    _tagChatJoined => c.fields(
+      (f) => ChatJoined(intent: EventId(f.bin()), chat: f.opt(decodeChat)),
+    ),
+    _tagPushEndpoint => c.fields(
+      (f) => PushEndpointContent(
+        device: PublicKey(f.bin()),
+        url: f.string(),
+        key: f.bin(),
+        auth: f.bin(),
+      ),
+    ),
+    _tagDeviceInfo => c.fields(
+      (f) => DeviceInfoContent(
+        device: PublicKey(f.bin()),
+        app: f.string(),
+        host: f.string(),
+        os: f.string(),
+        accounts: f.list(
+          (list) => list.fields(
+            (held) => HeldAccount(
+              account: PublicKey(held.bin()),
+              name: held.string(),
+              home: held.flag(),
+            ),
+          ),
+        ),
+      ),
+    ),
     _ => null,
   },
   UnknownContent.new,
@@ -493,12 +841,12 @@ abstract class SyncEvent with _$SyncEvent {
     required PublicKey author,
     required List<EventId> parents,
     required int rank,
-    // Milliseconds since the Unix epoch, by the author's clock.
+    // Timestamp in milliseconds since the Unix epoch (author clock).
     required int time,
     required EventContent content,
   }) = _SyncEvent;
 
-  /// `[version, event]`, decoded exactly: its bytes name it.
+  /// Decode `[version, event]` strictly because the raw bytes determine the ID.
   factory SyncEvent.decode(Uint8List bytes) => decodeExact(bytes, (unpacker) {
     final versioned = Fields(unpacker);
     if (versioned.uint() != eventVersion) {
@@ -540,7 +888,8 @@ abstract class SyncEvent with _$SyncEvent {
   }
 }
 
-/// Content as the sync protocol writes it, as kept in the database.
+/// Converts event content using the sync protocol encoding for database
+/// storage.
 final class EventContentConverter
     extends TypeConverter<EventContent, Uint8List> {
   const EventContentConverter();

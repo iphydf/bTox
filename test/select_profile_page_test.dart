@@ -14,7 +14,7 @@ import 'mocks/test_app.dart';
 void main() {
   testWidgets('long-pressing a profile deletes it', (tester) async {
     final db = Database(NativeDatabase.memory());
-    // Drift doesn't progress in the test's fake async zone.
+    // Drift does not progress in the fake async test zone.
     await tester.runAsync(() async {
       for (final nickname in ['Keep', 'Duplicate']) {
         await db.addProfile(

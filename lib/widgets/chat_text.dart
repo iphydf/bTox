@@ -12,7 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// Matches one single emoji.
 final _emojiRegex = RegExp('^(?:${emojiRegex().pattern})\$');
 
-// Between the text and the footer on its last line.
+// Horizontal gap between the text and footer on the last line.
 const _kFooterGap = 8.0;
 
 const _kLinkStyle = TextStyle(decoration: TextDecoration.underline);

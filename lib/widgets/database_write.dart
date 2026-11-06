@@ -8,14 +8,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 const _logger = Logger(['DatabaseWrite']);
 
 extension DatabaseWrite on WidgetRef {
-  /// Does what the user asked, and whether it did. Where it fails, [context]
-  /// shows [failed], or a general message.
+  /// Run [change] against the database and return whether it succeeded. On
+  /// failure, show [failed] (or a generic error) using [context].
   Future<bool> write(
     BuildContext context,
     Future<void> Function(Database db) change, {
     String? failed,
   }) async {
-    // Taken now, as the page may close meanwhile.
+    // Capture these now because the page may close while awaiting.
     final messenger = ScaffoldMessenger.maybeOf(context);
     final message = failed ?? AppLocalizations.of(context)!.saveFailed;
     final database = read(databaseProvider.future);

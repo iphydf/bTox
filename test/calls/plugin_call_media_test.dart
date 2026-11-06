@@ -104,30 +104,32 @@ void main() {
     expect(media.asked, ['back camera', 'no camera']);
   });
 
-  test('on Android, a call rings full screen until it stops, and a missed one '
-      'stays', () {
-    final plugin = _Plugin();
-    final notifier = AndroidCallNotifier(plugin);
-    final friend = PublicKey(Uint8List(32)..fillRange(0, 32, 2));
-    final call = CallInfo(
-      chat: ChatRef(Id(1), GraphId.friend(PublicKey(Uint8List(32)), friend)),
-      friend: friend,
-      name: 'Bob',
-      phase: CallPhase.ringing,
-    );
+  test(
+    'on Android, a call rings full screen until it stops, and a missed one stays',
+    () {
+      final plugin = _Plugin();
+      final notifier = AndroidCallNotifier(plugin);
+      final friend = PublicKey(Uint8List(32)..fillRange(0, 32, 2));
+      final call = CallInfo(
+        chat: ChatRef(Id(1), GraphId.friend(PublicKey(Uint8List(32)), friend)),
+        friend: friend,
+        name: 'Bob',
+        phase: CallPhase.ringing,
+      );
 
-    notifier
-      ..ring(call)
-      ..stopRinging(Id(1))
-      ..missed(call.copyWith(video: true));
-    final [(id, title, body, ringing), (_, _, missed, _)] = plugin.shown;
-    expect((id, title, body), (1, 'Bob', 'Incoming voice call'));
-    expect(ringing!.fullScreenIntent, isTrue);
-    expect(
-      [for (final action in ringing.actions!) action.id],
-      [declineAction, answerAction],
-    );
-    expect(missed, 'Missed video call');
-    expect(plugin.cancelled, [(1, 'call')]);
-  });
+      notifier
+        ..ring(call)
+        ..stopRinging(Id(1))
+        ..missed(call.copyWith(video: true));
+      final [(id, title, body, ringing), (_, _, missed, _)] = plugin.shown;
+      expect((id, title, body), (1, 'Bob', 'Incoming voice call'));
+      expect(ringing!.fullScreenIntent, isTrue);
+      expect(
+        [for (final action in ringing.actions!) action.id],
+        [declineAction, answerAction],
+      );
+      expect(missed, 'Missed video call');
+      expect(plugin.cancelled, [(1, 'call')]);
+    },
+  );
 }

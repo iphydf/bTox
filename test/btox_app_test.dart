@@ -26,7 +26,7 @@ void main() {
   final myToxId = ToxAddress.fromString(
     String.fromCharCodes(Iterable.generate(76, (_) => '0'.codeUnits.first)),
   );
-  // All 1s, but with a valid checksum.
+  // All 1s with a valid checksum.
   final friendToxId = ToxAddress.fromString('${'1' * 72}0000');
   Finder chat() => find.byWidgetPredicate(
     (w) => w is ChatListItem && w.chat.key == friendToxId.publicKey,
@@ -72,6 +72,8 @@ void main() {
 
     // Navigate to the 'add contact' screen.
     await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.person_add_outlined));
     await tester.pumpAndSettle();
 
     // Fill in the contact data.

@@ -138,7 +138,7 @@ class LocationPlugin :
 
                 override fun run() = finish(null)
 
-                // Abstract before Android 11, which calls them.
+                // These methods were abstract and invoked before Android 11.
                 @Suppress("OVERRIDE_DEPRECATION")
                 override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
 
@@ -210,7 +210,7 @@ class LocationPlugin :
         const val TIMEOUT_MS = 30_000L
         const val UNAVAILABLE = "unavailable"
 
-        // LocationPermission's names in geolocator_platform_interface.
+        // LocationPermission enum names from geolocator_platform_interface.
         const val GRANTED = "whileInUse"
         const val DENIED = "denied"
         const val DENIED_FOREVER = "deniedForever"

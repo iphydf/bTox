@@ -1,7 +1,7 @@
-import 'package:btox/ffi/toxcore.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:toxcore/tox.dart';
 
 part 'connection_status.freezed.dart';
 
@@ -12,27 +12,41 @@ typedef ConnectionStatuses = Map<Id<Profiles>, ConnectionStatus>;
 @freezed
 abstract class ConnectionStatus with _$ConnectionStatus {
   const factory ConnectionStatus({
-    required Tox_Connection connection,
+    required Connection connection,
     ProxyProblem? proxyProblem,
     @Default('') String proxy,
+
+    /// Whether a linked account has caught up with the home in this session.
+    @Default(false) bool caughtUp,
   }) = _ConnectionStatus;
 
   const ConnectionStatus._();
 
   factory ConnectionStatus.fromMessage(List<Object?> message) {
-    final [connection as String, problem as String?, proxy as String] = message;
+    final [
+      connection as String,
+      problem as String?,
+      proxy as String,
+      caughtUp as bool,
+    ] = message;
     return ConnectionStatus(
-      connection: Tox_Connection.values.byName(connection),
+      connection: Connection.values.byName(connection),
       proxyProblem: problem == null
           ? null
           : ProxyProblem.values.byName(problem),
       proxy: proxy,
+      caughtUp: caughtUp,
     );
   }
 
-  bool get online => connection != Tox_Connection.TOX_CONNECTION_NONE;
+  bool get online => connection != Connection.none;
 
-  List<Object?> toMessage() => [connection.name, proxyProblem?.name, proxy];
+  List<Object?> toMessage() => [
+    connection.name,
+    proxyProblem?.name,
+    proxy,
+    caughtUp,
+  ];
 }
 
 String connectionStatusText(ConnectionStatus? status) => switch (status) {
@@ -42,12 +56,12 @@ String connectionStatusText(ConnectionStatus? status) => switch (status) {
   ConnectionStatus(proxyProblem: ProxyProblem.unreachable, :final proxy) =>
     "Can't reach proxy at $proxy",
   ConnectionStatus(online: false) => 'Connecting…',
-  ConnectionStatus(connection: Tox_Connection.TOX_CONNECTION_TCP) =>
-    'Online via TCP relay',
+  ConnectionStatus(connection: Connection.tcp) => 'Online via TCP relay',
   ConnectionStatus() => 'Online',
 };
 
-/// One line for all accounts, e.g. for the background service's notification.
+/// Single-line connection summary across all accounts (for the background
+/// service notification).
 String connectionSummaryText(Iterable<ConnectionStatus>? statuses) {
   final all = statuses?.toList() ?? const [];
   if (all.length <= 1) {
@@ -62,7 +76,7 @@ String connectionSummaryText(Iterable<ConnectionStatus>? statuses) {
       : '$online of ${all.length} accounts online';
 }
 
-/// Each account's status, when there's more than one.
+/// Return a status line per account when multiple accounts exist.
 List<String> connectionStatusLines(
   ConnectionStatuses statuses,
   Map<Id<Profiles>, String> names,

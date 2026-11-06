@@ -83,9 +83,8 @@ Future<void> writeDatabaseKeyFile(String key) async {
 
 DriftIsolate? _server;
 
-/// Serves [executor] to other isolates in this process. All users, including
-/// this isolate, go through the server, so they all see each other's writes
-/// in their watched queries.
+/// Serve [executor] to other isolates in this process. All callers (including
+/// this isolate) connect through the server so watched queries see every write.
 Future<Database> hostDatabase(QueryExecutor executor) async {
   await unhostDatabase();
   final server = _server = DriftIsolate.inCurrent(

@@ -4,14 +4,14 @@ import 'package:btox/models/crypto.dart';
 import 'package:btox/sync/session_message.dart';
 import 'package:btox/sync/store.dart';
 
-// The exchange both ends of a session run: each sends a Summary, answers the
-// other's with Heads where they differ, asks with Want for heads it lacks,
-// and answers Want from its own store. History is the home's to answer: a
-// replica keeps only the latest of each conversation, so its answers would
-// have gaps.
+// Shared sync exchange run by both ends of a session. Each side sends a Summary
+// and replies with Heads for differing graphs. It then requests missing heads
+// with Want and serves Want from the local store. Only the home device answers
+// History requests because a replica stores only recent conversation events and
+// would return gaps.
 
 const _maxWant = 64;
-// Keeps replies small, so live events aren't stuck behind them.
+// Limit reply size so live events are not stuck behind big batches.
 const _maxEventsBytes = 64 * 1024;
 
 Summary summary(EventStore store) => Summary([
@@ -19,8 +19,8 @@ Summary summary(EventStore store) => Summary([
     (graph, HeadsDigest.of(store.headsOf(graph))),
 ]);
 
-/// Our heads of each graph the other side holds differently or not at all.
-/// Graphs only they have come back in their Heads for our summary.
+/// Return our heads for graphs where the peer differs or lacks the graph.
+/// Graphs stored only by the peer arrive in a Heads reply to our Summary.
 List<SessionMessage> headsFor(
   EventStore store,
   List<(GraphId, HeadsDigest)> theirs,
@@ -41,7 +41,7 @@ List<SessionMessage> want(Iterable<EventId> ids) {
   ];
 }
 
-/// Encoded events, in as many Events messages as they need.
+/// Pack encoded events into Events messages within the size limit.
 List<SessionMessage> batches(Iterable<Uint8List> events) {
   final messages = <SessionMessage>[];
   var batch = <Uint8List>[];
@@ -61,8 +61,8 @@ List<SessionMessage> batches(Iterable<Uint8List> events) {
   return messages;
 }
 
-/// The replies to a message, as far as they only need the store. Events and
-/// Live are for the caller, which knows what to accept.
+/// Return replies for messages handled solely from the store. The caller
+/// handles Events and other messages because it decides whether to accept them.
 List<SessionMessage> answer(EventStore store, SessionMessage message) =>
     switch (message) {
       Summary(:final graphs) => headsFor(store, graphs),

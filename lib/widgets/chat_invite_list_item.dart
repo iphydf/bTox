@@ -19,7 +19,7 @@ final class ChatInviteListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final failed = invite.status == InviteStatus.failed;
-    // A chat that turned the account away has spent the invite.
+    // The invite is spent if the chat rejected this account.
     final spent = failed && invite.chat != null;
     return ListTile(
       leading: CircleIdenticon(bytes: invite.from),

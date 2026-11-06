@@ -8,19 +8,41 @@ import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/sync/event.dart';
+import 'package:btox/sync/fact.dart';
 import 'package:drift/drift.dart';
 
-/// A file transfer's progress. Incoming files start as offered until accepted,
-/// and are paused when they stop before all of it came, until sent again.
+/// State of a file transfer. Incoming files are offered until accepted. If an
+/// incoming transfer stops before finishing, it stays paused until sent again.
 enum FileState { offered, active, done, cancelled, paused }
+
+/// The choice of how bTox gets new messages while it's closed.
+enum WhileClosed {
+  /// Keeps every account online.
+  stayOnline,
+
+  /// Goes offline. The homes of linked accounts wake it through the push app.
+  wake,
+
+  /// Goes offline.
+  offline,
+}
 
 abstract class AppSettings extends Table {
   IntColumn get id => integer()();
-  BoolColumn get stayOnline => boolean().withDefault(const Constant(true))();
+  TextColumn get whileClosed => textEnum<WhileClosed>().withDefault(
+    Constant(WhileClosed.stayOnline.name),
+  )();
+  // The UnifiedPush distributor that wakes bTox, by package name.
+  TextColumn get pushApp => text().nullable()();
+  // The Web Push endpoint from the push app, and the P-256 key and auth secret
+  // for it.
+  TextColumn get pushUrl => text().nullable()();
+  BlobColumn get pushKey => blob().nullable()();
+  BlobColumn get pushAuth => blob().nullable()();
   // Larger incoming files wait until accepted.
   IntColumn get autoAcceptFileSize =>
       integer().withDefault(const Constant(defaultAutoAcceptFileSize))();
-  // The profile the UI shows.
+  // The profile currently displayed in the UI.
   IntColumn get currentProfile =>
       integer().map(const IdConverter<Profiles>()).nullable()();
 
@@ -28,16 +50,15 @@ abstract class AppSettings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-abstract class CachedBootstrapNodes extends Table {
-  IntColumn get id => integer()();
-  TextColumn get json => text()();
-
-  @override
-  Set<Column> get primaryKey => {id};
+/// The pushes that woke this device. The background service takes them. A push
+/// has no content.
+@DataClassName('Push')
+abstract class Pushes extends Table {
+  IntColumn get id => integer().autoIncrement()();
 }
 
-/// What the pages want written as events, until the background service
-/// writes them: in [graph], or in the account where it's null.
+/// Pending UI actions queued as events for the background service to write.
+/// They target [graph] (or the account graph when null).
 @DataClassName('StoredIntent')
 abstract class Intents extends Table {
   IntColumn get id =>
@@ -47,12 +68,12 @@ abstract class Intents extends Table {
   TextColumn get graph =>
       text().map(const HexConverter(GraphId.fromJson)).nullable()();
   BlobColumn get content => blob().map(const EventContentConverter())();
-  // With a friend no longer wanted: their chat goes too.
+  // Also delete the chat when removing a friend.
   BoolColumn get deleteChat => boolean().withDefault(const Constant(false))();
 }
 
-/// Chats deleted on this device, by the rank their next event takes, so it
-/// comes after the read markers that pointed into them.
+/// Stores the next event rank for chats deleted on this device. This places new
+/// events after earlier read markers.
 abstract class DeletedChats extends Table {
   IntColumn get profileId =>
       integer().references(Profiles, #id).map(const IdConverter<Profiles>())();
@@ -63,8 +84,42 @@ abstract class DeletedChats extends Table {
   Set<Column> get primaryKey => {profileId, graph};
 }
 
-/// Files moving between this device's Tox and its attachments directory, by
-/// the event that started them. One without an event is still to be sent.
+/// Saved keys and state needed for this device to rejoin a group as the same
+/// member.
+abstract class GroupMemberships extends Table {
+  IntColumn get profileId =>
+      integer().references(Profiles, #id).map(const IdConverter<Profiles>())();
+  TextColumn get chatId =>
+      text().map(const HexConverter(GroupChatId.fromJson))();
+  TextColumn get selfSecretKey =>
+      text().map(const HexConverter(GroupSecretKey.fromJson))();
+  // Null unless we are the group founder.
+  TextColumn get chatSecretKey =>
+      text().map(const HexConverter(GroupSecretKey.fromJson)).nullable()();
+  TextColumn get privacy => textEnum<Privacy>()();
+  TextColumn get password => text()();
+  // Null until a peer sends the group settings. This lets us restore the group
+  // even when no other peer is online.
+  BlobColumn get state => blob().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {profileId, chatId};
+}
+
+/// Tracks how many parts of a split message have been delivered, so we can
+/// resume sending the rest after a restart.
+abstract class DeliveredParts extends Table {
+  IntColumn get profileId =>
+      integer().references(Profiles, #id).map(const IdConverter<Profiles>())();
+  TextColumn get event => text().map(const HexConverter(EventId.fromJson))();
+  IntColumn get parts => integer()();
+
+  @override
+  Set<Column> get primaryKey => {profileId, event};
+}
+
+/// File transfers between local Tox and the attachments directory, linked to
+/// the triggering event. A transfer without an event has not been sent yet.
 abstract class Transfers extends Table {
   IntColumn get id =>
       integer().autoIncrement().map(const IdConverter<Transfers>())();
@@ -79,21 +134,21 @@ abstract class Transfers extends Table {
   TextColumn get path => text()();
   TextColumn get state => textEnum<FileState>()();
   IntColumn get transferred => integer().withDefault(const Constant(0))();
-  // A linked account's file: its blob, which moves between here and the
+  // Blob ID for a linked account file transferred between this device and the
   // home device.
   TextColumn get blobId =>
       text().map(const HexConverter(BlobId.fromJson)).nullable()();
-  // A friend's file coming here: what their Tox calls it.
+  // The Tox file ID assigned by the friend for an incoming file.
   TextColumn get fileId =>
       text().map(const HexConverter(FileId.fromJson)).nullable()();
 }
 
-/// What Tox says now, only true while it runs: who is online, who is in a
-/// chat. One row per subject and kind of value.
+/// Transient state reported by Tox while running (such as online status and
+/// chat members). Stores one row per subject and value kind.
 abstract class LiveFacts extends Table {
   IntColumn get profileId =>
       integer().references(Profiles, #id).map(const IdConverter<Profiles>())();
-  // Encoded as the sync protocol writes them.
+  // Encoded using the sync protocol format.
   BlobColumn get subject => blob()();
   IntColumn get kind => integer()();
   BlobColumn get fact => blob()();
@@ -122,7 +177,8 @@ abstract class Profiles extends Table {
   // For an account linked from another device: that device.
   TextColumn get home =>
       text().map(const HexConverter(ToxAddress.fromString)).nullable()();
-  // Sent to that device with a friend request, until it first comes online.
+  // Message included with the friend request to the home device until it first
+  // comes online.
   TextColumn get pairingMessage => text().nullable()();
 }
 
@@ -138,10 +194,11 @@ abstract class SyncEvents extends Table {
   TextColumn get id => text().map(const HexConverter(EventId.fromJson))();
   TextColumn get graph => text().map(const HexConverter(GraphId.fromJson))();
   IntColumn get rank => integer()();
-  // Someone else's message or file, counted as unread until the account has
-  // read past it.
+  // True for incoming messages or files, counted as unread until the account
+  // reads past this event.
   BoolColumn get received => boolean()();
-  // Shows as an entry in its chat, so the chat list can show the latest.
+  // Whether this event produces a visible chat entry (used to find the latest
+  // chat message).
   BoolColumn get shown => boolean().withDefault(const Constant(false))();
   BlobColumn get bytes => blob()();
 
@@ -149,8 +206,8 @@ abstract class SyncEvents extends Table {
   Set<Column> get primaryKey => {profileId, id};
 }
 
-/// How far each linked chat has been notified on this device, by rank, which
-/// stays the same when its events sync again.
+/// Highest event rank already notified for a linked chat on this device. Ranks
+/// remain stable when events sync again.
 @DataClassName('NotifiedUpTo')
 abstract class LinkedNotified extends Table {
   IntColumn get profileId =>
@@ -162,8 +219,8 @@ abstract class LinkedNotified extends Table {
   Set<Column> get primaryKey => {profileId, graph};
 }
 
-/// How far each chat has been seen on this device. The background service
-/// records it when that's further than the account knows.
+/// Latest event read in a chat on this device. The background service records
+/// this when it is ahead of synced account state.
 abstract class ChatReads extends Table {
   IntColumn get profileId =>
       integer().references(Profiles, #id).map(const IdConverter<Profiles>())();
@@ -175,7 +232,7 @@ abstract class ChatReads extends Table {
   Set<Column> get primaryKey => {profileId, graph};
 }
 
-/// What's being written in a chat on this device, until it's sent.
+/// Unsent message draft saved locally for a chat on this device.
 @DataClassName('StoredDraft')
 abstract class ChatDrafts extends Table {
   IntColumn get profileId =>

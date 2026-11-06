@@ -21,7 +21,7 @@ ConnectionStatuses? connectionStatuses(Ref ref) {
   return ref.watch(toxSessionsProvider);
 }
 
-/// The status of the profile the UI shows.
+/// Connection status of the currently selected profile.
 @riverpod
 ConnectionStatus? connectionStatus(Ref ref) {
   final profile = ref.watch(currentProfileProvider);

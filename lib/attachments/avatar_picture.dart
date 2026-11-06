@@ -26,7 +26,7 @@ Future<Uint8List?> avatarPicture(Uint8List picture) async {
     }
     final short = width < height ? width : height;
     for (final side in _sides) {
-      // Its short side scaled down to [side].
+      // Scale the shorter side down to [side].
       final scale = side < short ? side / short : 1.0;
       final codec = await descriptor.instantiateCodec(
         targetWidth: (width * scale).ceil(),

@@ -49,7 +49,7 @@ void main() {
   });
 
   test("a run's pixels go into the index too", () {
-    // A run of the start pixel, then it by index.
+    // Encode a run of the initial pixel, then reference it from the index.
     final pixels = decodeQoi(
       _qoi(3, 1, [0xc0, 0xfe, 9, 9, 9, (255 * 11) % 64]),
     );
@@ -69,14 +69,14 @@ void main() {
       ok.sublist(0, ok.length - 1),
       _qoi(0, 1, [0xfe, 1, 2, 3]),
       _qoi(1, 1, [0xfe, 1, 2, 3], channels: 5),
-      // A chunk cut short, and data after the last pixel.
+      // Truncated chunk and extra data after the last pixel.
       _qoi(1, 1, [0xfe, 1]),
       _qoi(1, 1, [0xfe, 1, 2, 3, 0xfe, 4, 5, 6]),
-      // More pixels than the header says.
+      // More pixels than declared in the header.
       _qoi(1, 1, [0xc0 | 5]),
-      // More pixels than its data could hold.
+      // More pixels than the payload can encode.
       _qoi(65536, 65536, [0xc0]),
-      // Sides whose product overflows to fewer pixels.
+      // Width and height overflow to fewer pixels when multiplied.
       _qoi(3221253850, 4294929459, List.filled(60, 0xc0 | 61)),
       _qoi(1000, 1000, List.filled(1000, 0xc0 | 61)),
       // More pixels than bTox shows.
@@ -87,7 +87,7 @@ void main() {
   });
 
   test('fitted, it takes the pixels the smaller picture falls on', () {
-    // 4×2, each pixel's red its place.
+    // Build a 4x2 image storing the pixel index in red.
     final rgba = Uint8List.fromList([
       for (var i = 0; i < 8; i++) ...[i, 0, 0, 255],
     ]);
@@ -180,7 +180,7 @@ void main() {
       MaterialApp(
         home: Column(
           children: [
-            // A chat's largest preview.
+            // Maximum chat preview size.
             ConstrainedBox(
               constraints: BoxConstraints.loose(const Size.square(240)),
               child: imagePreview(good.path, size: 4),

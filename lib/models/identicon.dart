@@ -70,8 +70,8 @@ double _toDouble(int value) {
   return value.toDouble();
 }
 
-/// A key's picture: blocks of two colours, mirrored left to right, as qTox
-/// draws them.
+/// Visual identicon for a key using blocks of two colours, mirrored
+/// horizontally to match qTox.
 final class Identicon {
   final List<List<int>> identiconColors;
   final List<Color> colors;
@@ -121,7 +121,7 @@ final class Identicon {
     return Identicon(identiconColors, colors);
   }
 
-  /// Each block's colour, by row and column.
+  /// Grid of block colours indexed by row and column.
   List<List<Color>> get blocks => [
     for (final row in toMatrix(identiconColors))
       [for (final colorIndex in row) colors[colorIndex]],

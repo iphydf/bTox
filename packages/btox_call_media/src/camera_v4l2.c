@@ -16,7 +16,7 @@
 #define HEIGHT 480
 #define FPS 24
 #define BUFFERS 4
-/* Cameras have /dev/video nodes from 0, also ones for their metadata. */
+/* Cameras expose /dev/video nodes starting at 0 (including metadata nodes). */
 #define MAX_DEVICES 64
 
 static struct {
@@ -113,7 +113,7 @@ static void *capture(void *arg) {
       if (errno == EAGAIN) {
         continue;
       }
-      /* Unplugged, or taken. */
+      /* The camera was unplugged or claimed. */
       break;
     }
     uint8_t *frame = malloc(size);

@@ -8,9 +8,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'chat_view.freezed.dart';
 
-enum ChatContentState { none, pending, sent, delivered, seen }
+enum ChatContentState { none, pending, sent, delivered, seen, failed }
 
-/// A chat of one of the profiles, by its account's graph for it.
+/// Identifies a chat within a profile by its account graph ID.
 @freezed
 abstract class ChatRef with _$ChatRef {
   const factory ChatRef(Id<Profiles> profile, GraphId graph) = _ChatRef;
@@ -38,19 +38,21 @@ abstract class ChatSummary with _$ChatSummary {
   const factory ChatSummary({
     required ChatRef ref,
     String? name,
-    // Drawn as the identicon.
+    // Key used to generate the identicon.
     required CryptoBytes key,
     // Friends only. The image is in `avatars`.
     BlobId? avatar,
-    // Null where online doesn't apply, as for groups.
+    // Null for chats without online status (such as groups).
     bool? online,
+    @Default(false) bool typing,
     @Default(0) int unread,
-    // Where it's muted now.
+    // Set if currently muted.
     Mute? mute,
     ChatEntry? last,
-    // What's being written in it, as the chat list shows it.
+    // Current unsent draft preview shown in the chat list.
     Content? draft,
-    // No longer a friend's or a joined chat's: what was said still shows.
+    // True if the friend was removed or the chat was left (history remains
+    // visible).
     @Default(false) bool closed,
   }) = _ChatSummary;
 
@@ -70,7 +72,7 @@ abstract class FileProgress with _$FileProgress {
     int? transferred,
     // Set where this device runs the transfer, so it can be accepted.
     Id<Transfers>? transfer,
-    // A linked account's file its home device holds, to fetch from there.
+    // Blob ID to fetch a linked account file from the home device.
     BlobId? blob,
   }) = _FileProgress;
 }
@@ -79,20 +81,26 @@ abstract class FileProgress with _$FileProgress {
 abstract class ChatEntry with _$ChatEntry {
   const factory ChatEntry({
     required EventId event,
-    // Shown with others' messages in group chats.
+    // Sender name displayed for incoming group messages.
     String? sender,
-    // The group sender's key, where Tox gives one: not for messages a bot
-    // relayed, whose sender is only a name.
+    // Public key of the sender in a group when provided by Tox. Null for
+    // bot-relayed messages because only the sender name is known.
     PublicKey? from,
     required bool mine,
     required Content content,
     required DateTime timestamp,
     @Default(ChatContentState.none) ChatContentState state,
-    // When a message or file of ours arrived.
+    // Timestamp when an outgoing message or file was delivered.
     DateTime? delivered,
     FileProgress? file,
-    // Joins, leaves and the like, not anyone's message.
+    // True for system notices like joins or leaves, not user messages.
     @Default(false) bool notice,
+    // The underlying event for a notice, formatted for display by [noticeText].
+    EventContent? happened,
+    // The other member of a private message in a group.
+    PublicKey? privately,
+    // Sent with `/me`.
+    @Default(false) bool action,
   }) = _ChatEntry;
 
   const ChatEntry._();
@@ -103,12 +111,13 @@ abstract class ChatEntry with _$ChatEntry {
     final content => messageTextOf(content) != null,
   };
 
-  /// How far a message of ours got: a file has arrived when it has all been
-  /// sent.
+  /// Delivery state of an outgoing message. Files are only marked sent or
+  /// delivered once fully transferred.
   ChatContentState get delivery => switch ((file, mine)) {
     (null, _) => state,
     (FileProgress(state: FileState.active), true) => ChatContentState.pending,
-    (FileProgress(state: FileState.done), true) => ChatContentState.delivered,
+    (FileProgress(state: FileState.done), true) =>
+      delivered == null ? ChatContentState.sent : ChatContentState.delivered,
     _ => ChatContentState.none,
   };
 }

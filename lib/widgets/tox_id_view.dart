@@ -27,7 +27,7 @@ final class ToxIdView extends StatelessWidget {
             ),
           ),
         ),
-        // Same as qTox, so its users can scan it.
+        // Match the qTox format so qTox users can scan this QR code.
         QrImageView(
           data: 'tox:$toxId',
           size: 200,

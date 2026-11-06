@@ -1,6 +1,6 @@
-// Runs the cases in test/sync/conformance, rs-toxcore-c's sync/conformance
-// as tools/update-sync-conformance copies them, so bTox encodes, decodes and
-// syncs as every other implementation does.
+// Run the cases in test/sync/conformance (copied from sync/conformance in
+// rs-toxcore-c by tools/update-sync-conformance). This checks that bTox
+// encodes, decodes and syncs like every other implementation.
 
 import 'dart:collection';
 import 'dart:convert';
@@ -8,11 +8,9 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:btox/ffi/toxcore.dart' show Tox_Message_Type;
-import 'package:btox/messages/message_format.dart';
+import 'package:btox/messages/message_text.dart';
 import 'package:btox/models/chat_log.dart';
 import 'package:btox/models/crypto.dart';
-import 'package:btox/packets/messagepack.dart';
 import 'package:btox/sync/account.dart';
 import 'package:btox/sync/codec.dart';
 import 'package:btox/sync/event.dart';
@@ -27,8 +25,10 @@ import 'package:btox/sync/store.dart';
 import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toxcore/messagepack.dart';
+import 'package:toxcore/tox.dart' hide Connection, UserStatus;
 
-/// More than any session takes.
+/// More rounds than any session should need.
 const _maxRounds = 1000;
 
 void main() {
@@ -41,9 +41,9 @@ void main() {
 typedef _Case = void Function(_Check check);
 
 void _cases(String file, Map<String, _Case> Function(Map<String, Object?>) of) {
-  final json = jsonDecode(
-    File('test/sync/conformance/$file.json').readAsStringSync(),
-  ) as Map<String, Object?>;
+  final json =
+      jsonDecode(File('test/sync/conformance/$file.json').readAsStringSync())
+          as Map<String, Object?>;
   group(file, () {
     for (final MapEntry(key: name, value: run) in of(json).entries) {
       test(name, () {
@@ -168,6 +168,7 @@ FactValue _value(Object? j) {
     'call_relay' => FactValue.callRelay(v! as bool),
     'self_key' => FactValue.selfKey(_pk(v)),
     'avatar' => FactValue.avatar(_opt(v, (b) => BlobId(_bytes(b)))),
+    'last_online' => FactValue.lastOnline(v! as int),
     _ => throw ArgumentError('Not a value: $kind'),
   };
 }
@@ -201,6 +202,7 @@ Object? _valueJson(FactValue value) => switch (value) {
   CallRelayValue(:final relays) => {'call_relay': relays},
   SelfKeyValue(:final key) => {'self_key': _hex(key.bytes)},
   AvatarValue(:final blob) => {'avatar': _opt(blob, (b) => _hex(b.bytes))},
+  LastOnlineValue(:final time) => {'last_online': time},
   UnknownValue(:final kind) => {'unknown': kind},
 };
 
@@ -239,14 +241,14 @@ Object? _settingJson(Setting setting) => switch (setting) {
   UnknownSetting(:final kind) => {'unknown': kind},
 };
 
-Tox_Message_Type _messageKind(Object? j) => switch (j) {
-  'normal' => Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
-  'action' => Tox_Message_Type.TOX_MESSAGE_TYPE_ACTION,
+MessageType _messageKind(Object? j) => switch (j) {
+  'normal' => MessageType.normal,
+  'action' => MessageType.action,
   _ => throw ArgumentError('Not a message kind: $j'),
 };
 
-String _messageKindJson(Tox_Message_Type kind) =>
-    kind == Tox_Message_Type.TOX_MESSAGE_TYPE_ACTION ? 'action' : 'normal';
+String _messageKindJson(MessageType kind) =>
+    kind == MessageType.action ? 'action' : 'normal';
 
 EventContent _content(Object? j) {
   final (tag, payload) = _variant(j);
@@ -341,6 +343,84 @@ EventContent _content(Object? j) {
       invite: _id(c['invite']),
       chat: _opt(c['chat'], _chat),
       needsPassword: c['needs_password']! as bool,
+    ),
+    'received_privately' => ReceivedPrivately(
+      from: _pk(c['from']),
+      sender: c['sender']! as String,
+      message: _bytes(c['message']),
+      kind: _messageKind(c['kind']),
+    ),
+    'send_privately' => SendPrivately(
+      to: _pk(c['to']),
+      sender: c['sender']! as String,
+      message: _bytes(c['message']),
+      kind: _messageKind(c['kind']),
+    ),
+    'peer_joined' => PeerJoined(
+      peer: _pk(c['peer']),
+      name: c['name']! as String,
+    ),
+    'peer_left' => PeerLeft(peer: _pk(c['peer']), name: c['name']! as String),
+    'peer_renamed' => PeerRenamed(
+      peer: _pk(c['peer']),
+      old: c['old']! as String,
+      name: c['name']! as String,
+    ),
+    'topic_set' => TopicSet(
+      by: _opt(c['by'], _pk),
+      name: c['name']! as String,
+      topic: c['topic']! as String,
+    ),
+    'title_set' => TitleSet(
+      by: _opt(c['by'], _pk),
+      name: c['name']! as String,
+      title: c['title']! as String,
+    ),
+    'moderated' => Moderated(
+      by: _opt(c['by'], _pk),
+      name: c['name']! as String,
+      peer: _opt(c['peer'], _pk),
+      peerName: c['peer_name']! as String,
+      role: _opt(c['role'], (r) => Role.values.byName(r as String)),
+    ),
+    'refused' => Refused(
+      event: _id(c['event']),
+      reason: c['reason']! as String,
+    ),
+    'device' => DeviceContent(pk: _pk(c['pk']), name: c['name']! as String),
+    'device_gone' => DeviceGone(pk: _pk(c['pk'])),
+    'new_chat' => NewChat(
+      kind: ChatKind.values.byName(c['kind']! as String),
+      name: c['name']! as String,
+      privacy: Privacy.values.byName(c['privacy']! as String),
+    ),
+    'join_chat' => JoinChat(
+      chatId: GroupChatId(_bytes(c['chat_id'])),
+      password: c['password'] as String?,
+    ),
+    'invite_to_chat' => InviteToChat(
+      chat: _chat(c['chat']),
+      friend: _pk(c['friend']),
+    ),
+    'chat_joined' => ChatJoined(
+      intent: _id(c['intent']),
+      chat: _opt(c['chat'], _chat),
+    ),
+    'push_endpoint' => PushEndpointContent(
+      device: _pk(c['device']),
+      url: c['url'] as String,
+      key: _bytes(c['key']),
+      auth: _bytes(c['auth']),
+    ),
+    'device_info' => DeviceInfoContent(
+      device: _pk(c['device']),
+      app: c['app'] as String,
+      host: c['host'] as String,
+      os: c['os'] as String,
+      accounts: [
+        for (final a in (c['accounts'] as List<Object?>?) ?? const [])
+          _held(a! as Map<String, Object?>),
+      ],
     ),
     'setting' => SettingContent(
       scope: _scope(c['scope']),
@@ -497,7 +577,123 @@ Object? _contentJson(EventContent content) => switch (content) {
   ClearSetting(:final scope, :final kind) => {
     'clear_setting': {'scope': _scopeJson(scope), 'kind': kind},
   },
+  ReceivedPrivately(:final from, :final sender, :final message, :final kind) =>
+    {
+      'received_privately': {
+        'from': _hex(from.bytes),
+        'sender': sender,
+        'message': _hex(message),
+        'kind': _messageKindJson(kind),
+      },
+    },
+  SendPrivately(:final to, :final sender, :final message, :final kind) => {
+    'send_privately': {
+      'to': _hex(to.bytes),
+      'sender': sender,
+      'message': _hex(message),
+      'kind': _messageKindJson(kind),
+    },
+  },
+  PeerJoined(:final peer, :final name) => {
+    'peer_joined': {'peer': _hex(peer.bytes), 'name': name},
+  },
+  PeerLeft(:final peer, :final name) => {
+    'peer_left': {'peer': _hex(peer.bytes), 'name': name},
+  },
+  PeerRenamed(:final peer, :final old, :final name) => {
+    'peer_renamed': {'peer': _hex(peer.bytes), 'old': old, 'name': name},
+  },
+  TopicSet(:final by, :final name, :final topic) => {
+    'topic_set': {
+      'by': by == null ? null : _hex(by.bytes),
+      'name': name,
+      'topic': topic,
+    },
+  },
+  TitleSet(:final by, :final name, :final title) => {
+    'title_set': {
+      'by': by == null ? null : _hex(by.bytes),
+      'name': name,
+      'title': title,
+    },
+  },
+  Moderated(
+    :final by,
+    :final name,
+    :final peer,
+    :final peerName,
+    :final role,
+  ) =>
+    {
+      'moderated': {
+        'by': by == null ? null : _hex(by.bytes),
+        'name': name,
+        'peer': peer == null ? null : _hex(peer.bytes),
+        'peer_name': peerName,
+        'role': role?.name,
+      },
+    },
+  Refused(:final event, :final reason) => {
+    'refused': {'event': _hex(event.bytes), 'reason': reason},
+  },
+  DeviceContent(:final pk, :final name) => {
+    'device': {'pk': _hex(pk.bytes), 'name': name},
+  },
+  DeviceGone(:final pk) => {
+    'device_gone': {'pk': _hex(pk.bytes)},
+  },
+  NewChat(:final kind, :final name, :final privacy) => {
+    'new_chat': {'kind': kind.name, 'name': name, 'privacy': privacy.name},
+  },
+  JoinChat(:final chatId, :final password) => {
+    'join_chat': {'chat_id': _hex(chatId.bytes), 'password': password},
+  },
+  InviteToChat(:final chat, :final friend) => {
+    'invite_to_chat': {'chat': _chatJson(chat), 'friend': _hex(friend.bytes)},
+  },
+  ChatJoined(:final intent, :final chat) => {
+    'chat_joined': {
+      'intent': _hex(intent.bytes),
+      'chat': _opt(chat, _chatJson),
+    },
+  },
+  PushEndpointContent(:final device, :final url, :final key, :final auth) => {
+    'push_endpoint': {
+      'device': _hex(device.bytes),
+      'url': url,
+      'key': _hex(key),
+      'auth': _hex(auth),
+    },
+  },
+  DeviceInfoContent(
+    :final device,
+    :final app,
+    :final host,
+    :final os,
+    :final accounts,
+  ) =>
+    {
+      'device_info': {
+        'device': _hex(device.bytes),
+        'app': app,
+        'host': host,
+        'os': os,
+        'accounts': accounts.map(_heldJson).toList(),
+      },
+    },
   UnknownContent(:final tag) => {'unknown': tag},
+};
+
+HeldAccount _held(Map<String, Object?> a) => HeldAccount(
+  account: _pk(a['account']),
+  name: a['name'] as String,
+  home: a['home'] as bool,
+);
+
+Map<String, Object?> _heldJson(HeldAccount a) => {
+  'account': _hex(a.account.bytes),
+  'name': a.name,
+  'home': a.home,
 };
 
 SyncEvent _event(Object? j) {
@@ -602,8 +798,8 @@ Object? _messageJson(SessionMessage message) => switch (message) {
   },
 };
 
-/// Replies, whose order says nothing, as the lists in them whose order says
-/// nothing: all but events, which come in the order asked for.
+/// Convert [messages] to JSON with unordered lists sorted. Reply and inner list
+/// order do not matter; only events stay in the requested order.
 List<Object?> _repliesJson(Iterable<SessionMessage> messages) => _sorted([
   for (final message in messages)
     switch (message) {
@@ -686,6 +882,34 @@ Object? _stateJson(AccountState state) => {
         'needs_password':
             invite.status == InviteStatus.failed && invite.needsPassword,
       },
+  ]),
+  'devices': _sorted([
+    for (final MapEntry(key: pk, value: name) in state.devices.entries)
+      {'pk': _hex(pk.bytes), 'name': name},
+  ]),
+  'push_endpoints': _sorted([
+    for (final MapEntry(key: device, value: push)
+        in state.pushEndpoints.entries)
+      {
+        'device': _hex(device.bytes),
+        'url': push.url,
+        'key': _hex(push.key),
+        'auth': _hex(push.auth),
+      },
+  ]),
+  'device_infos': _sorted([
+    for (final MapEntry(key: device, value: info) in state.deviceInfos.entries)
+      {
+        'device': _hex(device.bytes),
+        'app': info.app,
+        'host': info.host,
+        'os': info.os,
+        'accounts': info.accounts.map(_heldJson).toList(),
+      },
+  ]),
+  'chats_joined': _sorted([
+    for (final MapEntry(key: intent, value: chat) in state.chatsJoined.entries)
+      {'intent': _hex(intent.bytes), 'chat': _opt(chat, _chatJson)},
   ]),
 };
 
@@ -1010,9 +1234,9 @@ Map<String, _Case> _store(Map<String, Object?> file) {
           check('display_order', labels.resolve(c['display_order']), [
             for (final graph in labels.resolve(graphs)! as List)
               _idsJson(
-                ChatLog(MessageFormats.none)
-                    .update(store.eventsIn(_graph(graph)))
-                    .map((e) => e.event),
+                ChatLog(
+                  MessageTexts.plain,
+                ).update(store.eventsIn(_graph(graph))).map((e) => e.event),
               ),
           ]);
         }
@@ -1062,8 +1286,8 @@ List<SessionMessage> _homeAnswer(EventStore home, SessionMessage message) =>
       _ => session.answer(home, message),
     };
 
-/// Runs a session between a home's store and a replica until neither has
-/// anything left to say. False if it doesn't end.
+/// Run a session between the [home] store and [replica] until neither side has
+/// more messages. Return false if the session does not finish.
 bool _converse(EventStore home, Replica replica, List<SessionMessage> start) {
   var toReplica = start;
   for (var round = 0; round < _maxRounds; round++) {
@@ -1133,6 +1357,7 @@ Map<String, _Case> _session(Map<String, Object?> file) {
                 labels.resolve(s['replies']),
                 _repliesJson(replies),
               );
+              check('$what: caught up', s['caught_up'], replica.caughtUp);
             case 'offline':
               replica.offline();
             case 'home_add':
@@ -1183,6 +1408,7 @@ Map<String, _Case> _session(Map<String, Object?> file) {
                 labels.resolve(s['home']),
                 _countsJson(home),
               );
+              check('$what: caught up', s['caught_up'], replica.caughtUp);
             default:
               throw ArgumentError('Not a step: $action');
           }
@@ -1191,4 +1417,4 @@ Map<String, _Case> _session(Map<String, Object?> file) {
   };
 }
 
-const _results = {'replies', 'event', 'push', 'replica', 'home'};
+const _results = {'replies', 'event', 'push', 'replica', 'home', 'caught_up'};

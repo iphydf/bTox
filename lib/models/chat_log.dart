@@ -1,37 +1,25 @@
-import 'package:btox/l10n/generated/app_localizations.dart';
-import 'package:btox/messages/message_format.dart';
+import 'package:btox/messages/message_text.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/content.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/persistence.dart' show FileState;
-import 'package:btox/sync/account.dart';
 import 'package:btox/sync/event.dart';
 import 'package:btox/sync/setting.dart';
-import 'package:btox/sync/store.dart';
-
-/// The key [formats] give a message, which stays the same when it's sent
-/// again.
-MessageKey? keyOf(EventContent content, MessageFormats formats) =>
-    switch (content) {
-      Received(from: null, :final message) => formats.keyOf(
-        message,
-        friend: true,
-      ),
-      _ => null,
-    };
+import 'package:toxcore/tox.dart';
 
 /// Whether [content] is someone else's message or file, which counts as
 /// unread until read and notifies.
 bool isIncoming(EventContent content) => switch (content) {
-  Received() || FileStarted(incoming: true) => true,
+  Received() || ReceivedPrivately() || FileStarted(incoming: true) => true,
   _ => false,
 };
 
-/// A message a chat's notification lists, with its [sender] where that isn't
-/// the chat's friend, as in a group.
+/// A message shown in a chat notification. [sender] is only set when it differs
+/// from the chat friend (e.g. in groups).
 typedef NotifiedMessage = ({String? sender, String text, DateTime time});
 
-/// Whether [text] names one of [names], as a word, in any case.
+/// Return whether [text] contains any of [names] as a whole word
+/// (case-insensitive).
 bool mentions(String text, Iterable<String> names) => names.any(
   (name) =>
       name.isNotEmpty &&
@@ -61,97 +49,37 @@ List<NotifiedMessage> notifying(
   _ => messages,
 };
 
-/// The text for an invite to a chat from the friend named [from].
-String inviteText(AppLocalizations l10n, AccountInvite invite, String? from) {
-  final friend = from ?? l10n.defaultContactName;
-  return switch (invite.kind) {
-    ChatKind.group => l10n.groupInvite(friend, invite.name),
-    ChatKind.conference => l10n.conferenceInvite(friend),
-  };
-}
-
-/// What a notification of incoming [content] says, without its sender.
-String notificationText(EventContent content, MessageFormats formats) =>
-    switch (content) {
-      Received(:final from, :final message) =>
-        formats.read(message, friend: from == null).text,
-      FileStarted(:final name) => '📎 $name',
-      _ => '',
-    };
-
-/// Spots messages that repeat an earlier one: the first message with a key
-/// shows, and later ones with it don't, aren't unread and don't notify.
-final class Repeats {
-  final _seen = <MessageKey>{};
-
-  bool isRepeat(MessageKey? key) => key != null && !_seen.add(key);
-}
-
-/// Spots messages that repeat an earlier one of their chat in a store,
-/// whatever order they came in: it keeps the first message with each key
-/// of each chat, reading the chat's events as they're added.
-final class EarlierRepeats {
-  final EventStore _store;
-  MessageFormats? _formats;
-  final _first = <GraphId, Map<MessageKey, (int, EventId)>>{};
-  // How many of each chat's events have been read.
-  final _read = <GraphId, int>{};
-
-  EarlierRepeats(this._store);
-
-  /// Whether [event] repeats an earlier message of its chat as [formats]
-  /// read them.
-  bool repeats(EventId id, SyncEvent event, MessageFormats formats) {
-    if (formats != _formats) {
-      _formats = formats;
-      _first.clear();
-      _read.clear();
-    }
-    final key = keyOf(event.content, formats);
-    if (key == null) {
-      return false;
-    }
-    final graph = event.graph;
-    final first = _first.putIfAbsent(graph, () => {});
-    for (final (earlierId, earlier) in _store.eventsFrom(
-      graph,
-      _read[graph] ?? 0,
-    )) {
-      if (keyOf(earlier.content, formats) case final earlierKey?) {
-        if (first[earlierKey] case final known?
-            when compareRanks(known, (earlier.rank, earlierId)) < 0) {
-          continue;
-        }
-        first[earlierKey] = (earlier.rank, earlierId);
-      }
-    }
-    _read[graph] = _store.countIn(graph);
-    return compareRanks(first[key]!, (event.rank, id)) < 0;
-  }
-
-  /// Forgets [graph]'s messages, as its store did.
-  void forget(GraphId graph) {
-    _first.remove(graph);
-    _read.remove(graph);
-  }
-}
+/// Build the notification text for incoming [content] in [chat] (excluding the
+/// sender name).
+String notificationText(
+  EventContent content,
+  GraphId chat,
+  MessageTexts texts,
+) => switch (content) {
+  Received(:final message) ||
+  ReceivedPrivately(:final message) => texts.read(message, chat),
+  FileStarted(:final name) => '📎 $name',
+  _ => '',
+};
 
 typedef _Placed = ({EventId id, SyncEvent event, int time});
 
-/// A chat's entries, from its events in display order: by rank, then
-/// effective time, then ID. An event's effective time is never before its
-/// parents', so a fast clock can't move it back in history. Events that come
-/// after those already shown are added, and anything else shows them again.
+/// Maintains chat entries from events ordered by rank, effective time, and ID.
+/// An event always has an effective time at least as late as its parents (so a
+/// fast parent clock cannot place it earlier in history). Events after the last
+/// displayed entry are appended; any other change rebuilds the list.
 final class ChatLog {
-  final MessageFormats _formats;
+  final MessageTexts _texts;
   final _effective = <EventId, int>{};
   final _index = <EventId, int>{};
   var _entries = <ChatEntry>[];
   var _shown = const <ChatEntry>[];
-  var _repeats = Repeats();
   _Placed? _last;
 
-  ChatLog(this._formats);
+  /// Whether the chat is a group or a conference. Their files have no receipts.
+  final bool group;
+
+  ChatLog(this._texts, {this.group = false});
 
   List<ChatEntry> update(List<(EventId, SyncEvent)> events) {
     final fresh = [
@@ -167,7 +95,6 @@ final class ChatLog {
       _effective.clear();
       _index.clear();
       _entries = [];
-      _repeats = Repeats();
       _last = null;
       placed = _place(events);
     } else if (placed.isEmpty) {
@@ -212,8 +139,8 @@ final class ChatLog {
   }
 
   void _add(EventId id, SyncEvent event) {
-    final entry = entryOf(id, event, _formats);
-    if (entry != null && !_repeats.isRepeat(keyOf(event.content, _formats))) {
+    final entry = entryOf(id, event, _texts);
+    if (entry != null) {
       _index[id] = _entries.length;
       _entries.add(entry);
     }
@@ -238,7 +165,7 @@ final class ChatLog {
         update(
           file,
           (e) => e.copyWith(
-            delivered: ok && e.mine ? _timeOf(event) : null,
+            delivered: ok && e.mine && !group ? _timeOf(event) : null,
             file: FileProgress(
               state: ok ? FileState.done : FileState.cancelled,
               blob: blob,
@@ -247,6 +174,13 @@ final class ChatLog {
         );
       case final CallEnded end:
         update(end.call, (e) => endedAs(e, end));
+      case Refused(:final event):
+        update(
+          event,
+          (e) => e.file == null
+              ? e.copyWith(state: ChatContentState.failed)
+              : e.copyWith(file: FileProgress(state: FileState.cancelled)),
+        );
       case FileAnswered(:final file, :final accepted):
         update(
           file,
@@ -275,37 +209,78 @@ ChatEntry endedAs(ChatEntry entry, CallEnded end) => switch (entry.content) {
   _ => entry,
 };
 
+bool _isAction(MessageType kind) => kind == MessageType.action;
+
 DateTime _timeOf(SyncEvent event) =>
     DateTime.fromMillisecondsSinceEpoch(event.time, isUtc: true);
 
-/// The entry [event] shows as in its chat, if it shows as one, with friends'
-/// messages read in [formats].
-ChatEntry? entryOf(EventId id, SyncEvent event, MessageFormats formats) {
+/// Convert a sync [event] into a [ChatEntry] using [texts] to format messages,
+/// or return null if the event is not shown in the chat.
+ChatEntry? entryOf(EventId id, SyncEvent event, MessageTexts texts) {
   final timestamp = _timeOf(event);
   return switch (event.content) {
     // Only group senders have keys. In friend chats it's the friend.
-    Received(:final from, :final sender, :final message) => ChatEntry(
-      event: id,
-      sender: from == null ? null : sender,
-      from: from,
-      mine: false,
-      content: contentOfMessage(
-        formats.read(message, friend: from == null).text,
+    Received(:final from, :final sender, :final message, :final kind) =>
+      ChatEntry(
+        event: id,
+        sender: from == null ? null : sender,
+        from: from,
+        mine: false,
+        action: _isAction(kind),
+        content: contentOfMessage(texts.read(message, event.graph)),
+        timestamp: timestamp,
       ),
-      timestamp: timestamp,
-    ),
-    Send(:final message) => ChatEntry(
+    Send(:final message, :final kind) => ChatEntry(
       event: id,
       mine: true,
-      content: contentOfMessage(plainText(message)),
+      action: _isAction(kind),
+      content: contentOfMessage(texts.read(message, event.graph)),
       timestamp: timestamp,
       state: ChatContentState.pending,
     ),
-    Notice(:final text) => ChatEntry(
+    ReceivedPrivately(
+      :final from,
+      :final sender,
+      :final message,
+      :final kind,
+    ) =>
+      ChatEntry(
+        event: id,
+        sender: sender,
+        from: from,
+        privately: from,
+        mine: false,
+        action: _isAction(kind),
+        content: contentOfMessage(texts.read(message, event.graph)),
+        timestamp: timestamp,
+      ),
+    SendPrivately(:final to, :final message, :final kind) => ChatEntry(
+      event: id,
+      privately: to,
+      mine: true,
+      action: _isAction(kind),
+      content: contentOfMessage(texts.read(message, event.graph)),
+      timestamp: timestamp,
+      state: ChatContentState.pending,
+    ),
+    Notice(:final text) || Refused(reason: final text) => ChatEntry(
       event: id,
       mine: false,
       notice: true,
       content: TextContent(text: text),
+      timestamp: timestamp,
+    ),
+    PeerJoined() ||
+    PeerLeft() ||
+    PeerRenamed() ||
+    TopicSet() ||
+    TitleSet() ||
+    Moderated() => ChatEntry(
+      event: id,
+      mine: false,
+      notice: true,
+      content: const TextContent(text: ''),
+      happened: event.content,
       timestamp: timestamp,
     ),
     Call(:final incoming, :final video) => ChatEntry(

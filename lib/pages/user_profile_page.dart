@@ -8,8 +8,11 @@ import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
 import 'package:btox/providers/chats.dart';
 import 'package:btox/providers/profiles.dart';
+import 'package:btox/sync/account.dart';
+import 'package:btox/sync/fact.dart';
 import 'package:btox/widgets/avatar.dart';
 import 'package:btox/widgets/database_write.dart';
+import 'package:btox/widgets/dates.dart';
 import 'package:btox/widgets/load_failed.dart';
 import 'package:btox/widgets/nickname_field.dart';
 import 'package:btox/widgets/status_message_field.dart';
@@ -189,7 +192,7 @@ final class _AvatarPicker extends ConsumerWidget {
   }
 }
 
-/// Edited on the device that runs the account, for now.
+/// Edit this profile on the device running the account for now.
 final class _LinkedProfile extends ConsumerWidget {
   final Profile profile;
 
@@ -209,8 +212,81 @@ final class _LinkedProfile extends ConsumerWidget {
             subtitle: Text(identity.statusMessage),
           ),
           ToxIdView(address: identity.address),
+          _AccountDevices(profile),
         ],
       ),
+    );
+  }
+}
+
+/// Devices of a linked account. The home device comes first, this device
+/// second, and the others by name.
+final class _AccountDevices extends ConsumerWidget {
+  final Profile profile;
+
+  const _AccountDevices(this.profile);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final account = ref.watch(accountProvider(profile.id)).value;
+    final live = ref.watch(liveFactsProvider(profile.id)).value ?? Facts();
+    final home = profile.home?.publicKey;
+    final me = profile.publicKey;
+    if (account == null || account.devices.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    int order(PublicKey pk) => pk == home ? 0 : (pk == me ? 1 : 2);
+    final devices = account.devices.entries.toList()
+      ..sort(
+        (a, b) => order(a.key) != order(b.key)
+            ? order(a.key) - order(b.key)
+            : a.value.compareTo(b.value),
+      );
+    String? status(PublicKey pk) {
+      if (pk == home || pk == me) {
+        return null;
+      }
+      if (isOnline(live, pk)) {
+        return l10n.online;
+      }
+      final last = live.find(
+        Subject.friend(pk),
+        (v) => v is LastOnlineValue ? v.time : null,
+      );
+      return last == null
+          ? l10n.offline
+          : l10n.lastOnline(
+              dayAndTimeText(
+                context,
+                DateTime.fromMillisecondsSinceEpoch(last),
+              ),
+            );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(title: Text(l10n.accountDevices)),
+        for (final MapEntry(key: pk, value: name) in devices)
+          ListTile(
+            title: Text(switch (account.deviceInfos[pk]) {
+              AccountDeviceInfo(:final app, :final host)
+                  when app.isNotEmpty && host.isNotEmpty =>
+                l10n.deviceOnHost(app, host),
+              AccountDeviceInfo(:final app) when app.isNotEmpty => app,
+              _ => name,
+            }),
+            subtitle: Text(
+              [
+                account.deviceInfos[pk]?.os ?? '',
+                if (pk == home) l10n.homeDevice,
+                if (pk == me) l10n.thisDevice,
+                status(pk) ?? '',
+              ].where((part) => part.isNotEmpty).join(' · '),
+            ),
+          ),
+      ],
     );
   }
 }

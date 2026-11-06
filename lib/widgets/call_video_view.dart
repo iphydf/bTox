@@ -16,7 +16,7 @@ const _rowTexels = 1024;
 
 final _program = ui.FragmentProgram.fromAsset('shaders/i420.frag');
 
-/// A frame's bytes as an image, which the I420 shader draws.
+/// Raw frame bytes wrapped as an image for the I420 shader.
 final class _Frame {
   final int width;
   final int height;
@@ -52,7 +52,7 @@ final class _Frame {
 final class CallVideoView extends HookWidget {
   final VideoView view;
 
-  /// As the front camera's own view shows.
+  /// Whether to mirror the video like a front camera preview.
   final bool mirrored;
 
   const CallVideoView({super.key, required this.view, this.mirrored = false});
@@ -65,8 +65,8 @@ final class CallVideoView extends HookWidget {
     final shown = useState<_Frame?>(null);
     useEffect(() {
       var disposed = false;
-      // Frames that come while one is made ready are dropped, the latest
-      // kept.
+      // Drop incoming frames while another is being prepared. Only retain the
+      // latest frame.
       I420Frame? next;
       var preparing = false;
       Future<void> prepare() async {
@@ -99,8 +99,8 @@ final class CallVideoView extends HookWidget {
           prepare();
         }
       });
-      // The last frame may still be painted as the view leaves, as in a
-      // page transition: the garbage collector frees it.
+      // The last frame may still paint while the view exits (e.g. during a page
+      // transition). Let the garbage collector free it.
       return () {
         disposed = true;
         subscription.cancel();

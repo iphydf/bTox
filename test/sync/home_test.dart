@@ -68,7 +68,7 @@ void main() {
       state: FileState.active,
       transferred: 0,
     );
-    // Its row isn't there yet, so its event can't be saved with it.
+    // We cannot store the event because the transfer row does not exist yet.
     await home.startFiles([transfer], 'Me');
     expect(home.store.graphs, isEmpty);
 

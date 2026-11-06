@@ -3,6 +3,8 @@ import 'package:btox/background_service.dart';
 import 'package:btox/db/database.dart';
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/logger.dart';
+import 'package:btox/messages/chat_command.dart';
+import 'package:btox/models/chat_details.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/content.dart';
 import 'package:btox/models/crypto.dart';
@@ -15,6 +17,7 @@ import 'package:btox/providers/chats.dart';
 import 'package:btox/providers/database.dart';
 import 'package:btox/providers/drafts.dart';
 import 'package:btox/providers/profiles.dart';
+import 'package:btox/services/chat_channel.dart';
 import 'package:btox/sync/setting.dart' show PictureEncoding;
 import 'package:btox/widgets/chat_avatar.dart';
 import 'package:btox/widgets/chat_item.dart';
@@ -25,6 +28,7 @@ import 'package:btox/widgets/message_input.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:toxcore/tox.dart';
 
 const _logger = Logger(['ChatPage']);
 
@@ -39,8 +43,8 @@ final class ChatPage extends HookConsumerWidget {
     builder: (_) => ChatPage(chat: chat),
   );
 
-  /// Opens [chat] over the chat list, unless it's open already: then what's
-  /// being written in it stays as it is.
+  /// Open [chat] above the chat list. If it is already open, leave it unchanged
+  /// to preserve the current draft.
   static void open(NavigatorState navigator, ChatRef chat) {
     Route<dynamic>? top;
     navigator.popUntil((route) {
@@ -79,7 +83,7 @@ final class ChatPage extends HookConsumerWidget {
       final messenger = ScaffoldMessenger.of(context);
       final l10n = AppLocalizations.of(context)!;
       final files = entries.any((e) => e.content is FileContent);
-      // Read now, as the chat may close while the user is picking.
+      // Read these now because the chat may close while picking.
       final opened = ref.read(databaseProvider.future);
       final directory = files
           ? ref.read(attachmentsDirectoryProvider.future)
@@ -134,18 +138,27 @@ final class ChatPage extends HookConsumerWidget {
         }
         return null;
       },
-      // By value, as each rebuild makes the map anew.
+      // Compare entries by value because each rebuild creates a new map.
       [
         lifecycle,
         for (final MapEntry(:key, :value) in newest.entries) (key, value),
       ],
     );
 
-    // Opening a chat, e.g. from a notification, switches to its account.
+    // Leaving the chat stops typing.
+    final typing = useMemoized(() => TypingNotice(chat), [chat]);
+    useEffect(
+      () =>
+          () => typing.typing(typing: false),
+      [typing],
+    );
+
+    // Switch to the account for this chat (e.g. when opened from a
+    // notification).
     useEffect(() {
       if (ref.read(currentProfileProvider)?.id != chat.profile) {
         _logger.unawaited(
-          "switch to the chat's account",
+          'switch to the account for this chat',
           ref
               .read(databaseProvider.future)
               .then(
@@ -177,14 +190,15 @@ final class ChatPage extends HookConsumerWidget {
           }
         },
         child: Scaffold(
-          // The input makes room for the keyboard, or a panel in its place.
+          // The input widget handles spacing for the keyboard or an open panel.
           resizeToAvoidBottomInset: false,
           appBar: chosen.isNotEmpty
               ? AppBar(
                   leading: CloseButton(onPressed: unselect),
                   title: Text(
-                    AppLocalizations.of(context)!
-                        .messagesSelected(chosen.length),
+                    AppLocalizations.of(
+                      context,
+                    )!.messagesSelected(chosen.length),
                   ),
                   actions: [
                     IconButton(
@@ -210,8 +224,9 @@ final class ChatPage extends HookConsumerWidget {
                                     (entry.mine
                                         ? selfName
                                         : entry.sender ?? summary.name) ??
-                                    AppLocalizations.of(context)!
-                                        .defaultContactName,
+                                    AppLocalizations.of(
+                                      context,
+                                    )!.defaultContactName,
                               );
                               unselect();
                             }
@@ -238,8 +253,9 @@ final class ChatPage extends HookConsumerWidget {
                           Expanded(
                             child: Text(
                               summary.name ??
-                                  AppLocalizations.of(context)!
-                                      .defaultContactName,
+                                  AppLocalizations.of(
+                                    context,
+                                  )!.defaultContactName,
                             ),
                           ),
                         ],
@@ -282,6 +298,10 @@ final class ChatPage extends HookConsumerWidget {
                       controller: messages,
                       selected: selected,
                       onForward: forward,
+                      typing: summary.typing
+                          ? summary.name ??
+                                AppLocalizations.of(context)!.defaultContactName
+                          : null,
                     ),
                   ),
                   if (summary.closed)
@@ -289,7 +309,8 @@ final class ChatPage extends HookConsumerWidget {
                   else if (chosen.isNotEmpty)
                     const SafeArea(top: false, child: SizedBox.shrink())
                   else
-                    // On a short screen, the input may take it all.
+                    // Allow the input to fill the entire height on short
+                    // screens.
                     ConstrainedBox(
                       constraints: BoxConstraints(
                         maxHeight: constraints.maxHeight,
@@ -299,7 +320,8 @@ final class ChatPage extends HookConsumerWidget {
                         files: summary.key is PublicKey,
                         draft: draft,
                         recentEmojis: recentEmojis,
-                        // What's sent shows at the bottom.
+                        typing: typing,
+                        // Scroll to the bottom to show sent messages.
                         onSent: () {
                           if (messages.hasClients) {
                             messages.jumpTo(messages.position.minScrollExtent);
@@ -343,10 +365,11 @@ void _copy(
 
 final class _Input extends ConsumerWidget {
   final ChatRef chat;
-  // Tox only sends files to friends.
+  // Whether file sending is enabled (friends only in Tox).
   final bool files;
   final ChatDraft draft;
   final bool recentEmojis;
+  final TypingNotice typing;
   final void Function() onSent;
 
   const _Input({
@@ -354,32 +377,87 @@ final class _Input extends ConsumerWidget {
     required this.files,
     required this.draft,
     required this.recentEmojis,
+    required this.typing,
     required this.onSent,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final messenger = ScaffoldMessenger.of(context);
     final failed = AppLocalizations.of(context)!.sendFailed;
-    // Taken now, as what's sent goes on when the chat closes meanwhile.
+    // Capture the database future now because sending continues if the chat
+    // closes.
     final opened = ref.watch(databaseProvider.future);
-    return MessageInput(
+    // Only watch the member list when composing a private message.
+    return ValueListenableBuilder(
+      valueListenable: draft.privately,
+      builder: (context, privately, _) => privately == null
+          ? _input(context, ref, opened, failed)
+          : Consumer(
+              builder: (context, ref, _) => _input(
+                context,
+                ref,
+                opened,
+                failed,
+                privately: privately,
+                // Unknown while the home device isn't in session.
+                members: ref.watch(chatDetailsProvider(chat)).value?.members,
+              ),
+            ),
+    );
+  }
+
+  Widget _input(
+    BuildContext context,
+    WidgetRef ref,
+    Future<Database> opened,
+    String failed, {
+    PublicKey? privately,
+    List<ChatMember>? members,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final name =
+        members?.where((m) => m.pk == privately).firstOrNull?.name ??
+        l10n.defaultContactName;
+    // Don't send to everyone if the chosen member has left.
+    final gone =
+        privately != null &&
+        members != null &&
+        !members.any((m) => m.pk == privately);
+    final input = MessageInput(
       profile: chat.profile,
-      hintText: AppLocalizations.of(context)!.messageInput,
+      hintText: l10n.messageInput,
       draft: draft,
       recentEmojis: recentEmojis,
       files: files,
       picturesAsQoi:
           ref.watch(pictureFormatProvider(chat)) == PictureEncoding.qoi,
+      onTyping: typing.typing,
       onSend: (content) async {
+        if (gone) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(l10n.privateRecipientLeft(name))),
+          );
+          return false;
+        }
         try {
           final database = await opened;
           switch (content) {
             case final FileContent file:
               await database.addFileSend(chat.profile, chat.graph, file);
             case final content:
-              if (messageTextOf(content) case final text?) {
-                await database.addSend(chat.profile, chat.graph, text);
+              if (messageTextOf(content) case final line?) {
+                final (text, kind) = switch (ChatCommand.of(line)) {
+                  Say(:final text) => (text, MessageType.normal),
+                  Act(:final text) => (text, MessageType.action),
+                };
+                await database.addSend(
+                  chat.profile,
+                  chat.graph,
+                  text,
+                  privately: privately,
+                  kind: kind,
+                );
               }
           }
           onSent();
@@ -391,14 +469,35 @@ final class _Input extends ConsumerWidget {
         }
       },
     );
+    // Return the input directly when not replying privately, because the emoji
+    // picker uses the input position to choose its height.
+    if (privately == null) {
+      return input;
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.lock_outline),
+          title: Text(l10n.privatelyTo(name)),
+          trailing: IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: l10n.messageEveryone,
+            onPressed: () => draft.privately.value = null,
+          ),
+        ),
+        input,
+      ],
+    );
   }
 }
 
-// How near the bottom still counts as being there, in logical pixels.
+// Distance from the bottom (in logical pixels) treated as being at the bottom.
 const _bottomSlack = 24.0;
 
-/// The chat's entries, the newest at the bottom. Reading further up keeps
-/// its place as new ones come, which wait below.
+/// Display chat entries with the newest at the bottom. Scrolling up stays in
+/// place when new entries arrive below.
 final class _Messages extends HookWidget {
   final ChatRef chat;
   final List<ChatEntry> entries;
@@ -406,6 +505,7 @@ final class _Messages extends HookWidget {
   final ScrollController controller;
   final ValueNotifier<Set<EventId>> selected;
   final void Function(List<ChatEntry> entries) onForward;
+  final String? typing;
 
   const _Messages({
     required this.chat,
@@ -414,17 +514,32 @@ final class _Messages extends HookWidget {
     required this.controller,
     required this.selected,
     required this.onForward,
+    this.typing,
   });
 
   @override
   Widget build(BuildContext context) {
-    // The newest entry when the bottom was last in view. Newer ones go
-    // below it, so what's above it stays where it is.
+    // The newest entry visible when last at the bottom. Newer entries appear
+    // below this anchor without shifting earlier entries.
     final anchor = useRef<EventId?>(null);
     final reanchored = useState(0);
     final away = useState(false);
     bool atBottom(ScrollMetrics m) =>
         m.pixels <= m.minScrollExtent + _bottomSlack;
+    // If the user scrolls within one screen of the oldest entry, request
+    // earlier history. We reset once they scroll away, or when older entries
+    // arrive.
+    final asked = useRef<({EventId? oldest})?>(null);
+    void readingBack(ScrollMetrics m) {
+      final oldest = (oldest: entries.firstOrNull?.event);
+      if (m.extentAfter >= m.viewportDimension) {
+        asked.value = null;
+      } else if (asked.value != oldest) {
+        asked.value = oldest;
+        wantEarlier(chat);
+      }
+    }
+
     var newest = entries.indexWhere((e) => e.event == anchor.value);
     if (newest == -1 ||
         !controller.hasClients ||
@@ -436,9 +551,16 @@ final class _Messages extends HookWidget {
     final unseen = entries.skip(newest + 1).where((e) => !e.mine).length;
 
     final selecting = entries.any((e) => selected.value.contains(e.event));
+    final shown = useMemoized(() => comingRuns(entries, newest + 1), [
+      entries,
+      newest,
+    ]);
 
     Widget item(int i) {
       final entry = entries[i];
+      if (shown[i] == 0) {
+        return SizedBox.shrink(key: ValueKey(entry.event));
+      }
       final day = localDay(entry.timestamp);
       return Column(
         key: ValueKey(entry.event),
@@ -446,7 +568,9 @@ final class _Messages extends HookWidget {
         children: [
           if (i == 0 || localDay(entries[i - 1].timestamp) != day)
             ChatDay(day: day),
-          if (entry.notice)
+          if (shown[i] > 1)
+            ChatComings(run: entries.sublist(i, i + shown[i]))
+          else if (entry.notice)
             ChatNotice(entry: entry)
           else
             ChatItem(
@@ -456,7 +580,8 @@ final class _Messages extends HookWidget {
               joinsBelow:
                   i + 1 < entries.length && inRun(entry, entries[i + 1]),
               selected: selecting ? selected.value.contains(entry.event) : null,
-              onReply: () => draft.replyingTo.value = entry.content,
+              onReply: () =>
+                  draft.reply(entry.content, privately: entry.privately),
               onSelect: () =>
                   selected.value = selected.value.contains(entry.event)
                   ? ({...selected.value}..remove(entry.event))
@@ -470,7 +595,8 @@ final class _Messages extends HookWidget {
       );
     }
 
-    // A message keeps its state, such as a swipe to reply, as new ones come.
+    // Preserve per-message state (like swipe to reply) when new messages
+    // arrive.
     int? indexOf(Key key, int? Function(int i) index) => switch (key) {
       ValueKey<EventId>(:final value) => switch (entries.indexWhere(
         (e) => e.event == value,
@@ -484,45 +610,60 @@ final class _Messages extends HookWidget {
     const center = ValueKey('newest');
     return Stack(
       children: [
-        NotificationListener<ScrollNotification>(
+        NotificationListener<ScrollMetricsNotification>(
           onNotification: (notification) {
-            final metrics = notification.metrics;
-            away.value = !atBottom(metrics);
-            // Back at the bottom, the ones that waited below join the rest.
-            if (notification is ScrollEndNotification &&
-                anchor.value != entries.last.event &&
-                atBottom(metrics)) {
-              anchor.value = entries.last.event;
-              reanchored.value++;
-              controller.jumpTo(0);
-              away.value = false;
-            }
+            readingBack(notification.metrics);
             return false;
           },
-          child: CustomScrollView(
-            key: const Key('messages'),
-            controller: controller,
-            reverse: true,
-            center: center,
-            slivers: [
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, j) => item(newest + 1 + j),
-                  childCount: waiting,
-                  findChildIndexCallback: (key) =>
-                      indexOf(key, (i) => i > newest ? i - newest - 1 : null),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              final metrics = notification.metrics;
+              away.value = !atBottom(metrics);
+              readingBack(metrics);
+              // Once scrolled back to the bottom, release any queued messages
+              // into the list.
+              if (notification is ScrollEndNotification &&
+                  anchor.value != entries.last.event &&
+                  atBottom(metrics)) {
+                anchor.value = entries.last.event;
+                reanchored.value++;
+                controller.jumpTo(0);
+                away.value = false;
+              }
+              return false;
+            },
+            child: CustomScrollView(
+              key: const Key('messages'),
+              controller: controller,
+              reverse: true,
+              center: center,
+              slivers: [
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, j) => item(newest + 1 + j),
+                    childCount: waiting,
+                    findChildIndexCallback: (key) =>
+                        indexOf(key, (i) => i > newest ? i - newest - 1 : null),
+                  ),
                 ),
-              ),
-              SliverList(
-                key: center,
-                delegate: SliverChildBuilderDelegate(
-                  (context, j) => item(newest - j),
-                  childCount: newest + 1,
-                  findChildIndexCallback: (key) =>
-                      indexOf(key, (i) => i > newest ? null : newest - i),
+                // Below the newest message.
+                SliverToBoxAdapter(
+                  key: center,
+                  child: switch (typing) {
+                    final name? => ChatTyping(name: name),
+                    null => const SizedBox.shrink(),
+                  },
                 ),
-              ),
-            ],
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, j) => item(newest - j),
+                    childCount: newest + 1,
+                    findChildIndexCallback: (key) =>
+                        indexOf(key, (i) => i > newest ? null : newest - i),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         if (away.value || waiting > 0)
@@ -561,8 +702,9 @@ final class _Closed extends StatelessWidget {
       child: Text(
         AppLocalizations.of(context)!.chatClosed,
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     ),
   );

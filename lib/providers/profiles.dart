@@ -3,7 +3,9 @@ import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
 import 'package:btox/models/profile_settings.dart';
+import 'package:btox/providers/chats.dart';
 import 'package:btox/providers/database.dart';
+import 'package:btox/sync/event.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -12,6 +14,24 @@ part 'profiles.g.dart';
 @Riverpod(keepAlive: true)
 Stream<List<Profile>> profiles(Ref ref) =>
     watchDb(ref, (db) => db.watchProfiles());
+
+/// The accounts that bTox holds, one per profile. A linked profile holds the
+/// account of its home.
+@Riverpod(keepAlive: true)
+Future<List<HeldAccount>> heldAccounts(Ref ref) async {
+  final profiles = await ref.watch(profilesProvider.future);
+  final db = await ref.watch(databaseProvider.future);
+  return [
+    for (final profile in profiles)
+      HeldAccount(
+        account: profile.home?.publicKey ?? profile.publicKey,
+        name: profile.home == null
+            ? profile.settings.nickname
+            : await linkedAccountName(db, profile) ?? '',
+        home: profile.home == null,
+      ),
+  ];
+}
 
 @Riverpod(keepAlive: true)
 Stream<AppSetting> appSettings(Ref ref) =>

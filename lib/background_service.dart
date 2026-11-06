@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:btox/calls/call_channel.dart';
+import 'package:btox/db/database.dart';
+import 'package:btox/flutter_log.dart';
 import 'package:btox/logger.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/connection_status.dart';
@@ -42,7 +44,7 @@ Future<void> initializeService() async {
       isForegroundMode: true,
       // The service sets this from the stay-online setting.
       autoStartOnBoot: false,
-      // Without a title, Android shows the app name in its place.
+      // Android uses the app name when the notification title is empty.
       initialNotificationTitle: '',
       initialNotificationContent: connectionStatusText(null),
       foregroundServiceTypes: [AndroidForegroundType.remoteMessaging],
@@ -50,8 +52,8 @@ Future<void> initializeService() async {
   );
 }
 
-/// Starts the background service again if it stopped, as it may just as
-/// the UI comes back.
+/// Restart the background service if it stopped (this can happen right when the
+/// UI resumes).
 Future<void> ensureServiceRunning() async {
   final service = FlutterBackgroundService();
   if (!await service.isRunning()) {
@@ -69,6 +71,7 @@ void reportOpenChat(ChatRef? chat) {
 
 @pragma('vm:entry-point')
 Future<bool> _onIosBackground(ServiceInstance service) async {
+  logToFlutter();
   _logger.d('Processing iOS background fetch');
 
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,6 +82,7 @@ Future<bool> _onIosBackground(ServiceInstance service) async {
 
 @pragma('vm:entry-point')
 void _onStart(ServiceInstance service) async {
+  logToFlutter();
   _logger.d('Starting background service');
   DartPluginRegistrant.ensureInitialized();
 
@@ -117,6 +121,7 @@ final class _BackgroundService {
   ConnectionStatusPublisher? _publisher;
   StayOnlinePolicy? _policy;
   MessageNotifier? _notifier;
+  StreamSubscription<List<Push>>? _pushes;
 
   _BackgroundService._();
 
@@ -156,19 +161,28 @@ final class _BackgroundService {
         messageNotifierProvider.overrideWithValue(notifier),
       ],
     );
-    // Keep the database open while the service runs.
+    // Ensure the database remains open while the service runs.
     container.listen(databaseProvider, (_, _) {});
     container.listen(
-      stayOnlineProvider,
-      (_, stayOnline) => policy.stayOnline = stayOnline,
+      whileClosedProvider,
+      (_, whileClosed) => policy.whileClosed = whileClosed,
       fireImmediately: true,
     );
-    container.listen(
-      signedInProfilesProvider,
-      (_, profiles) => notifier?.signedInAccounts = profiles.length,
-      fireImmediately: true,
-    );
+    container.listen(signedInProfilesProvider, (_, profiles) {
+      notifier?.signedInAccounts = profiles.length;
+      policy.allLinked = profiles.every((profile) => profile.home != null);
+    }, fireImmediately: true);
+    _pushes = (await container.read(
+      databaseProvider.future,
+    )).watchPushes().listen((pushes) => _take(container, policy, pushes));
     container.listen(toxSessionsProvider, (_, statuses) {
+      final linked = [
+        for (final profile in container.read(signedInProfilesProvider))
+          if (profile.home != null) profile.id,
+      ];
+      policy.caughtUp =
+          linked.isNotEmpty &&
+          linked.every((profile) => statuses[profile]?.caughtUp ?? false);
       publisher.publish(statuses);
       onStatuses(statuses, {
         for (final profile in container.read(signedInProfilesProvider))
@@ -179,7 +193,26 @@ final class _BackgroundService {
 
   set openChat(ChatRef? chat) => _notifier?.openChat = chat;
 
+  /// Wake up for [pushes]. The linked accounts then sync with their homes.
+  Future<void> _take(
+    ProviderContainer container,
+    StayOnlinePolicy policy,
+    List<Push> pushes,
+  ) async {
+    if (pushes.isEmpty) {
+      return;
+    }
+    policy.wake();
+    await (await container.read(
+      databaseProvider.future,
+    )).dropPushes(pushes.map((push) => push.id));
+  }
+
   void stop() {
+    if (_pushes case final pushes?) {
+      _logger.unawaited('stop taking pushes', pushes.cancel());
+    }
+    _pushes = null;
     CallHost.instance.onBusy = null;
     _policy?.dispose();
     _policy = null;

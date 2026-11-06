@@ -7,12 +7,13 @@ const _logger = Logger(['CopyText']);
 
 const _clipboard = MethodChannel('btox/clipboard');
 
-// Whether the system shows what was copied, as Android does since 13.
+// Whether the system shows copied text (like Android since version 13).
 final _systemConfirms = AnyPlatform.instance.isAndroid
     ? _clipboard.invokeMethod<bool>('confirmsCopies').then((v) => v ?? false)
     : Future.value(false);
 
-/// Copies [text], and says [copied] where the system doesn't say it.
+/// Copy [text] to the clipboard. Show [copied] if the system does not confirm
+/// copies.
 void copyText(ScaffoldMessengerState messenger, String text, String copied) =>
     _logger.unawaited('copy', () async {
       await Clipboard.setData(ClipboardData(text: text));

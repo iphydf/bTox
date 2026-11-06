@@ -6,7 +6,7 @@ final class TextLink {
   const TextLink(this.start, this.end, this.uri);
 }
 
-// Like GitHub's autolinks: at the start of a word, or after an opening
+// Match like GitHub autolinks: at the start of a word or after an opening
 // bracket, quote or emphasis mark.
 final _candidates = RegExp(
   r'''(?<=^|[\s([{<"'*_~])(?:(?:https?://|www\.)[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)''',
@@ -22,7 +22,8 @@ final _domain = RegExp(
   caseSensitive: false,
 );
 
-// Dropped from the end of a link, as are unmatched closing brackets.
+// Trailing characters stripped from links (along with unmatched closing
+// brackets).
 const _trailing = "?!.,:;*_~'";
 const _openers = {')': '(', ']': '[', '}': '{'};
 

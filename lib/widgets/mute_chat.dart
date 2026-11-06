@@ -10,8 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Asks how long to mute [chat] for, and in a group whether messages naming
-/// the account still notify, then mutes it.
+/// Prompt for a mute duration for [chat] and mute it. In groups, also ask
+/// whether messages naming the account still notify.
 Future<void> muteChat(
   BuildContext context,
   WidgetRef ref,
@@ -54,8 +54,8 @@ Future<void> unmuteChat(BuildContext context, WidgetRef ref, ChatRef chat) =>
       ),
     );
 
-/// Until when [mute] holds: the time today, the weekday and time this
-/// week, else the date and time.
+/// Format when [mute] ends: the time today, the weekday and time this week, or
+/// the date and time.
 String mutedText(BuildContext context, Mute mute) {
   final l10n = AppLocalizations.of(context)!;
   final until = mute.until;

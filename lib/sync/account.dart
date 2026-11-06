@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:btox/models/crypto.dart';
 import 'package:btox/sync/event.dart';
 import 'package:btox/sync/fact.dart';
@@ -15,7 +17,7 @@ abstract class AccountFriend with _$AccountFriend {
     String? statusMessage,
     // A friend request waiting for an answer.
     String? request,
-    // Where a friend request of ours goes, until they accept it.
+    // The nospam for our outgoing friend request until accepted.
     ToxAddressNospam? nospam,
     String? requestMessage,
   }) = _AccountFriend;
@@ -30,8 +32,8 @@ abstract class AccountChat with _$AccountChat {
   }) = _AccountChat;
 }
 
-/// Where an invite to a chat is, by its last answer and what the home did
-/// with it.
+/// The state of a chat invite based on the latest answer and the home device
+/// result.
 enum InviteStatus { pending, joining, joined, failed, declined }
 
 @freezed
@@ -41,15 +43,14 @@ abstract class AccountInvite with _$AccountInvite {
     required ChatKind kind,
     required String name,
     @Default(InviteStatus.pending) InviteStatus status,
-    // The chat it joined, even where that later turned the account away.
+    // The chat joined from this invite (even if it later rejected the account).
     ChatId? chat,
     // Failed for a missing or wrong password.
     @Default(false) bool needsPassword,
   }) = _AccountInvite;
 }
 
-/// A chat shown with another, [into], by the keys of the bot that relays
-/// between them.
+/// A chat merged with [into], linked by the relay bot keys in each chat.
 @freezed
 abstract class AccountMerge with _$AccountMerge {
   const factory AccountMerge({
@@ -57,6 +58,30 @@ abstract class AccountMerge with _$AccountMerge {
     required ChatId into,
     required PublicKey intoBot,
   }) = _AccountMerge;
+}
+
+/// A device's Web Push [url], with the P-256 [key] and [auth] secret to encrypt
+/// messages for.
+@freezed
+abstract class AccountPushEndpoint with _$AccountPushEndpoint {
+  const factory AccountPushEndpoint({
+    required String url,
+    required Uint8List key,
+    required Uint8List auth,
+  }) = _AccountPushEndpoint;
+}
+
+/// Self-description of a device: the client [app], the [host] (device name of
+/// a phone, host name of a computer), the [os] and the [accounts] the client
+/// holds.
+@freezed
+abstract class AccountDeviceInfo with _$AccountDeviceInfo {
+  const factory AccountDeviceInfo({
+    required String app,
+    required String host,
+    required String os,
+    required List<HeldAccount> accounts,
+  }) = _AccountDeviceInfo;
 }
 
 @freezed
@@ -67,14 +92,23 @@ abstract class AccountState with _$AccountState {
     @Default({}) Map<PublicKey, AccountFriend> friends,
     @Default({}) Map<ChatId, AccountChat> chats,
     @Default({}) Map<ChatId, AccountMerge> merges,
-    // Per chat, the bot relaying another chat's messages in it.
+    // Map of chat IDs to the bot relaying messages from another chat.
     @Default({}) Map<ChatId, PublicKey> relayBots,
     // Per conversation, the rank and ID of the last event read.
     @Default({}) Map<GraphId, (int, EventId)> read,
-    // Per scope, its settings by kind.
+    // Settings keyed by scope and setting kind.
     @Default({}) Map<Scope, Map<int, Kept<Setting>>> settings,
     @Default({}) Map<EventId, AccountInvite> invites,
-    // The kept facts, of which the fields above show some.
+    // Map of linked device public keys to display names.
+    @Default({}) Map<PublicKey, String> devices,
+    // The push endpoint of each device that asked to be woken.
+    @Default({}) Map<PublicKey, AccountPushEndpoint> pushEndpoints,
+    // Device descriptions by device key.
+    @Default({}) Map<PublicKey, AccountDeviceInfo> deviceInfos,
+    // Map from [NewChat] and [JoinChat] event IDs to the created or joined
+    // chat (or null if Tox refused).
+    @Default({}) Map<EventId, ChatId?> chatsJoined,
+    // All stored facts (some are also exposed in the fields above).
     required Facts facts,
   }) = _AccountState;
 
@@ -85,14 +119,14 @@ abstract class AccountState with _$AccountState {
       .whereType<T>()
       .firstOrNull;
 
-  /// What [events] add up to, in rank order, so the last writer wins.
+  /// Build the account state from [events] in rank order (last writer wins).
   factory AccountState.of(Iterable<(EventId, SyncEvent)> events) =>
       AccountFold().update([...events]);
 }
 
-/// What a graph's events add up to, as [AccountState.of] says, kept as more
-/// are added: those that come after the rest are added to it, and anything
-/// else adds them all up again.
+/// Incrementally builds the account state like [AccountState.of] as events
+/// arrive. New events ranked after the last applied event are applied directly;
+/// anything else rebuilds the state from scratch.
 final class AccountFold {
   var _facts = Facts();
   final _friends = <PublicKey, AccountFriend>{};
@@ -101,12 +135,17 @@ final class AccountFold {
   final _settings = <Scope, Map<int, Kept<Setting>>>{};
   final _read = <GraphId, (int, EventId)>{};
   final _invites = <EventId, AccountInvite>{};
+  final _devices = <PublicKey, String>{};
+  final _pushEndpoints = <PublicKey, AccountPushEndpoint>{};
+  final _deviceInfos = <PublicKey, AccountDeviceInfo>{};
+  final _chatsJoined = <EventId, ChatId?>{};
   // The last event added, in rank order.
   (int, EventId)? _last;
   var _events = const <(EventId, SyncEvent)>[];
   AccountState? _state;
 
-  /// The state of [events], which are those it had before and more, or any.
+  /// Return the state for [events]. It may extend the previous list or replace
+  /// it.
   AccountState update(List<(EventId, SyncEvent)> events) {
     final grown =
         events.length >= _events.length &&
@@ -120,6 +159,10 @@ final class AccountFold {
         _settings,
         _read,
         _invites,
+        _devices,
+        _pushEndpoints,
+        _deviceInfos,
+        _chatsJoined,
       ]) {
         map.clear();
       }
@@ -131,7 +174,8 @@ final class AccountFold {
     return _state ??= _build();
   }
 
-  /// Whether [added] all came after the events added before, and so were.
+  /// Apply [added] in rank order; return false if an event does not follow the
+  /// last.
   bool _addAll(Iterable<(EventId, SyncEvent)> added) {
     for (final (id, event) in rankOrder(added)) {
       if (!isAfter((event.rank, id), _last)) {
@@ -208,6 +252,42 @@ final class AccountFold {
             needsPassword: needsPassword,
           );
         }
+      case DeviceContent(:final pk, :final name):
+        _devices[pk] = name;
+      case DeviceGone(:final pk):
+        _devices.remove(pk);
+        _pushEndpoints.remove(pk);
+        _deviceInfos.remove(pk);
+      case PushEndpointContent(
+        :final device,
+        :final url,
+        :final key,
+        :final auth,
+      ):
+        if (url.isEmpty) {
+          _pushEndpoints.remove(device);
+        } else {
+          _pushEndpoints[device] = AccountPushEndpoint(
+            url: url,
+            key: key,
+            auth: auth,
+          );
+        }
+      case DeviceInfoContent(
+        :final device,
+        :final app,
+        :final host,
+        :final os,
+        :final accounts,
+      ):
+        _deviceInfos[device] = AccountDeviceInfo(
+          app: app,
+          host: host,
+          os: os,
+          accounts: accounts,
+        );
+      case ChatJoined(:final intent, :final chat):
+        _chatsJoined[intent] = chat;
       default:
         break;
     }
@@ -254,6 +334,10 @@ final class AccountFold {
         for (final MapEntry(:key, :value) in _settings.entries) key: {...value},
       },
       invites: {..._invites},
+      devices: {..._devices},
+      pushEndpoints: {..._pushEndpoints},
+      deviceInfos: {..._deviceInfos},
+      chatsJoined: {..._chatsJoined},
       facts: facts,
     );
   }

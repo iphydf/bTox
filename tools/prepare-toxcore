@@ -2,6 +2,17 @@
 
 set -eux
 
+# In the Nix shell, toxcore comes from c-toxcore's other/android, like in our
+# other Android apps. Take it every time, so it can't go stale.
+if [ -n "${TOXCORE_ANDROID:-}" ]; then
+  mkdir -p tools/include
+  cp -r --no-preserve=mode "$TOXCORE_ANDROID/arm64-v8a/include/tox" tools/include/
+  for arch in armeabi-v7a arm64-v8a x86 x86_64; do
+    mkdir -p "android/app/src/main/jniLibs/$arch"
+    cp --no-preserve=mode "$TOXCORE_ANDROID/$arch/shared/libtoxcore.so" "android/app/src/main/jniLibs/$arch/"
+  done
+fi
+
 if [ ! -e tools/include/tox/tox.h ]; then
   # Headers are currently from the Linux build.
   tar --strip-components=2 -C tools/include/ \

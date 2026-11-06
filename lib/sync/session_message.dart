@@ -5,6 +5,7 @@ import 'package:btox/sync/codec.dart';
 import 'package:btox/sync/fact.dart';
 import 'package:btox/sync/frames.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:toxcore/tox.dart' show FileKind;
 
 part 'session_message.freezed.dart';
 
@@ -25,10 +26,10 @@ const _callConnect = 0;
 const _callHangUp = 1;
 
 /// The Tox file kind blobs are sent as. It reuses the sync packet ID.
-const blobFileKind = syncPacketId;
+const blobFileKind = FileKind(syncPacketId);
 
-/// What a device offers, sent in [Hello]. Unknown bits are kept, so a newer
-/// device's features pass through unharmed.
+/// Feature flags advertised in [Hello]. We preserve unknown bits so features
+/// from newer devices pass through unchanged.
 extension type const Features(int bits) {
   static const none = Features(0);
   static const accountSync = Features(1);
@@ -38,8 +39,8 @@ extension type const Features(int bits) {
 
 @freezed
 sealed class CallAction with _$CallAction {
-  /// Answers it, or places it, and has the home device call this device
-  /// once it's connected.
+  /// Answer or place the call. Once the call connects, the home device calls
+  /// this device.
   const factory CallAction.connect({required bool video}) = ConnectCall;
 
   /// Also declines it while it rings.
@@ -60,7 +61,7 @@ sealed class SessionMessage with _$SessionMessage {
   }) = Heads;
   const factory SessionMessage.want(List<EventId> ids) = Want;
 
-  /// Encoded events, as stored.
+  /// Encoded events matching the exact stored bytes.
   const factory SessionMessage.events(List<Uint8List> events) = Events;
 
   /// Asks for up to [limit] ancestors of [before], newest first.
@@ -70,15 +71,16 @@ sealed class SessionMessage with _$SessionMessage {
     required int limit,
   }) = History;
 
-  /// Asks for a blob, sent as a file transfer whose file ID is the blob's.
+  /// Request a blob (sent as a file transfer using the blob ID as the file ID).
   const factory SessionMessage.wantBlob(BlobId blob) = WantBlob;
   const factory SessionMessage.noBlob(BlobId blob) = NoBlob;
 
-  /// Live facts, which aren't stored: with [all], every one there is.
+  /// Live facts (not stored). When [all] is true, this contains every current
+  /// fact.
   const factory SessionMessage.facts(List<Fact> facts, {required bool all}) =
       FactsUpdate;
 
-  /// From a device, about the account's call with [friend].
+  /// Call control message from a device for the account call with [friend].
   const factory SessionMessage.call(PublicKey friend, CallAction action) =
       CallControl;
 
@@ -130,7 +132,7 @@ sealed class SessionMessage with _$SessionMessage {
     }, (_) => null),
   );
 
-  /// `[tag, [fields]]`, or `[tag, field]` for one with a single field.
+  /// Encode as `[tag, [fields]]` (or `[tag, field]` for single-field messages).
   Uint8List encode() {
     ArrayWriter ids(List<EventId> ids) {
       final list = ArrayWriter();

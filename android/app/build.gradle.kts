@@ -15,7 +15,7 @@ val keystoreProperties = Properties().apply {
 android {
     namespace = "chat.tox.btox"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "27.0.12077973"
+    ndkVersion = "29.0.14206865"
 
     compileOptions {
         // Required by flutter_local_notifications.
@@ -37,6 +37,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Not isDebuggable: Flutter would make the release a debug build.
+        manifestPlaceholders["debuggable"] = (project.findProperty("debuggable") != null).toString()
     }
 
     signingConfigs {
@@ -51,6 +53,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["debuggable"] = "true"
+        }
         release {
             // Without the release key, the debug key, so `flutter run --release` works.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
@@ -62,8 +67,21 @@ flutter {
     source = "../.."
 }
 
+// The push connector needs the Java build of Tink, which has the same classes as
+// the Android build that secure storage needs. Use the Android build for both.
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.google.crypto.tink" && requested.name == "tink") {
+            useTarget("com.google.crypto.tink:tink-android:${requested.version}")
+        }
+    }
+}
+
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // The push service reads the push plugin's calls. The plugin brings this
+    // library at run time.
+    compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4")
     constraints {
         implementation("androidx.datastore:datastore-core-android:1.2.1")
     }

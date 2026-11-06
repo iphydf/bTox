@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:btox/api/toxcore/tox.dart';
-import 'package:btox/api/toxcore/tox_constants.dart';
-import 'package:btox/api/toxcore/tox_events.dart';
 import 'package:btox/attachments/attachments.dart';
 import 'package:btox/calls/call_audio.dart';
 import 'package:btox/calls/call_channel.dart';
@@ -14,12 +11,9 @@ import 'package:btox/calls/plugin_call_media.dart';
 import 'package:btox/calls/relay_protocol.dart';
 import 'package:btox/calls/toxav_protocol.dart';
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/toxcore.dart'
-    show Tox_Connection, Tox_File_Kind, Tox_Message_Type;
 import 'package:btox/logger.dart';
+import 'package:btox/messages/message_text.dart';
 import 'package:btox/messages/split_message.dart';
-import 'package:btox/messages/formats.dart';
-import 'package:btox/messages/message_format.dart';
 import 'package:btox/models/chat_log.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/crypto.dart';
@@ -28,12 +22,15 @@ import 'package:btox/models/persistence.dart';
 import 'package:btox/platform/any_platform.dart';
 import 'package:btox/providers/attachments.dart';
 import 'package:btox/providers/database.dart';
-import 'package:btox/providers/message_formats.dart'
-    show knownMessageFormatsProvider;
+import 'package:btox/providers/device_name.dart';
 import 'package:btox/providers/profiles.dart';
 import 'package:btox/providers/tox.dart';
+import 'package:btox/services/chat_channel.dart';
 import 'package:btox/services/file_transfers.dart';
 import 'package:btox/services/message_notifier.dart';
+import 'package:btox/services/tox_facts.dart';
+import 'package:btox/services/tox_groups.dart';
+import 'package:btox/sync/account.dart';
 import 'package:btox/sync/avatar_files.dart';
 import 'package:btox/sync/event.dart';
 import 'package:btox/sync/fact.dart';
@@ -43,6 +40,10 @@ import 'package:btox/sync/setting.dart';
 import 'package:btox/sync/sync_sessions.dart';
 import 'package:clock/clock.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:toxcore/tox.dart' as toxcore show Connection;
+import 'package:toxcore/tox.dart' hide Connection;
+import 'package:toxcore/tox_constants.dart';
+import 'package:toxcore/tox_events.dart';
 
 part 'tox_sync.g.dart';
 
@@ -66,12 +67,40 @@ Future<ToxSync> toxSync(
     maxMessageLength: toxMaxMessageLength,
     notifier: ref.watch(messageNotifierProvider),
     attachmentsDirectory: () => ref.read(attachmentsDirectoryProvider.future),
-    knownFormats: ref.watch(knownMessageFormatsProvider),
     callAudio: AnyPlatform.instance.isWeb ? null : PluginCallAudio(),
     callVideo: AnyPlatform.instance.isWeb ? null : PluginCallVideo(),
   );
   ref.onDispose(sync.dispose);
   sync.start();
+  // The names come later, so Tox doesn't wait for them. The accounts change
+  // as profiles come and go.
+  final (host, os) = (
+    ref.read(deviceNameProvider.future),
+    ref.read(systemNameProvider.future),
+  );
+  (String, String)? names;
+  List<HeldAccount>? accounts;
+  void describe() {
+    if ((names, accounts) case ((final host, final os), final accounts?)) {
+      sync.describedAs = AccountDeviceInfo(
+        app: 'bTox',
+        host: host,
+        os: os,
+        accounts: accounts,
+      );
+    }
+  }
+
+  ref.listen(heldAccountsProvider, (_, next) {
+    if (next case AsyncData(:final value)) {
+      accounts = value;
+      describe();
+    }
+  }, fireImmediately: true);
+  _logger.unawaited('describe this device', () async {
+    names = (await host, await os);
+    describe();
+  }());
   runTox(
     ref,
     tox,
@@ -81,51 +110,58 @@ Future<ToxSync> toxSync(
   return sync;
 }
 
-/// One of our messages on its way to a friend, in the parts Tox takes.
+/// Outgoing friend message split into parts accepted by Tox.
 final class _Outgoing {
-  final int friendNumber;
-  final Tox_Message_Type kind;
+  final FriendNumber friendNumber;
+  final MessageType kind;
   final List<Uint8List> parts;
-  // Tox delivers in order, so the delivered parts are the first ones.
-  var delivered = 0;
-  // Tox's IDs of the parts after those that it has.
-  final pending = <int>[];
+  // Count of leading delivered parts (Tox delivers in order).
+  int delivered;
+  // Tox message IDs for queued parts following the delivered count.
+  final pending = <FriendMessageId>[];
 
-  _Outgoing(this.friendNumber, this.kind, this.parts);
+  _Outgoing(this.friendNumber, this.kind, this.parts, {this.delivered = 0});
 
   int get next => delivered + pending.length;
 }
 
-/// Keeps a profile's Tox and its events in sync. A profile this device runs
-/// is its account's home: what Tox does becomes events, and what the pages
-/// ask for becomes events and Tox calls. Tox starts without friends, so every
-/// friend is added again on start.
+/// Sync Tox state with events for a profile. When this device is the home for
+/// the account, Tox callbacks become events and UI requests become events and
+/// Tox calls. Because Tox starts without friends, we re-add every friend on
+/// startup.
 final class ToxSync {
   final Database _db;
   final Tox _tox;
   final Id<Profiles> _profileId;
   final int _maxMessageLength;
   final Duration _retryDelay;
+  // Timeout for clearing typing indicators (Tox itself does not expire them).
+  final Duration _typingFor;
   final MessageNotifier? _notifier;
-  final List<MessageFormat> _knownFormats;
 
   final _subscriptions = <StreamSubscription<Object?>>[];
-  final _connectionChanges = StreamController<Tox_Connection>.broadcast();
+  final _connectionChanges = StreamController<toxcore.Connection>.broadcast();
+  final _caughtUpChanges = StreamController<bool>.broadcast();
+  var _caughtUp = false;
   var _disposed = false;
 
   Profile? _profile;
   Home? _home;
+  ToxGroups? _groups;
 
-  final _friendNumbers = <PublicKey, int>{};
-  // The request each friend was added to Tox with, if any.
+  final _friendNumbers = <PublicKey, FriendNumber>{};
+  // Friend request used when adding each friend to Tox (if any).
   final _requests = <PublicKey, (ToxAddress, String?)?>{};
-  // The friend requests that came since starting.
+  // Friend requests received since startup.
   final _toldRequests = <PublicKey, String>{};
-  final _onlineFriends = <int>{};
+  final _onlineFriends = <FriendNumber>{};
+  final _typingTo = <FriendNumber, Timer>{};
 
-  /// Our messages on their way, by their Send event.
+  /// Outgoing messages in flight keyed by their Send event.
   final _outgoing = <EventId, _Outgoing>{};
-  // Sends what Tox didn't take again, if nothing else does first.
+  // Number of delivered message parts recorded before the last restart.
+  var _deliveredBefore = <EventId, int>{};
+  // Retry sending messages rejected by Tox unless something else sends first.
   Timer? _retry;
 
   var _transfers = const <Transfer>[];
@@ -134,7 +170,8 @@ final class ToxSync {
   final AvatarFiles _avatars;
   late final SyncSessions _syncSessions;
 
-  // Where calls can be made, and once the account runs.
+  // Populated when calls are supported; _calls is created once the account
+  // starts.
   final CallAudio? _callAudio;
   final CallVideo? _callVideo;
   Calls? _calls;
@@ -145,17 +182,17 @@ final class ToxSync {
     this._profileId, {
     required int maxMessageLength,
     Duration retryDelay = const Duration(seconds: 1),
+    Duration typingFor = const Duration(seconds: 3),
     MessageNotifier? notifier,
     Future<String> Function()? attachmentsDirectory,
-    List<MessageFormat> knownFormats = messageFormats,
     CallAudio? callAudio,
     CallVideo? callVideo,
   }) : _maxMessageLength = maxMessageLength,
        _callAudio = callAudio,
        _callVideo = callVideo,
        _retryDelay = retryDelay,
+       _typingFor = typingFor,
        _notifier = notifier,
-       _knownFormats = knownFormats,
        _avatars = AvatarFiles(_db, _tox, _profileId) {
     _syncSessions = SyncSessions(
       _db,
@@ -182,9 +219,21 @@ final class ToxSync {
     );
   }
 
-  Tox_Connection get connection => _tox.selfGetConnectionStatus();
+  toxcore.Connection get connection => _tox.selfGetConnectionStatus();
 
-  Stream<Tox_Connection> get connectionChanges => _connectionChanges.stream;
+  Stream<toxcore.Connection> get connectionChanges => _connectionChanges.stream;
+
+  /// Whether this linked account has caught up with the home in this session.
+  bool get caughtUp => _caughtUp;
+
+  /// Self-description of this device for the other devices of the account.
+  set describedAs(AccountDeviceInfo info) {
+    if (!_disposed) {
+      _syncSessions.describedAs = info;
+    }
+  }
+
+  Stream<bool> get caughtUpChanges => _caughtUpChanges.stream;
 
   void start() {
     _logger.unawaited('forget live facts', _db.clearLiveFacts(_profileId));
@@ -193,7 +242,18 @@ final class ToxSync {
       ..add(
         _db.watchAppSettings().listen((settings) {
           _files.autoAcceptSize = settings.autoAcceptFileSize;
-          _syncSessions.autoAcceptSize = settings.autoAcceptFileSize;
+          _syncSessions
+            ..autoAcceptSize = settings.autoAcceptFileSize
+            ..wakeAt = switch (settings) {
+              AppSetting(
+                whileClosed: WhileClosed.wake,
+                :final pushUrl?,
+                :final pushKey?,
+                :final pushAuth?,
+              ) =>
+                AccountPushEndpoint(url: pushUrl, key: pushKey, auth: pushAuth),
+              _ => null,
+            };
         }),
       );
   }
@@ -205,6 +265,10 @@ final class ToxSync {
       CallHost.instance.remove(_profileId);
     }
     _retry?.cancel();
+    ChatHost.instance.remove(_profileId);
+    for (final timer in _typingTo.values) {
+      timer.cancel();
+    }
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -212,10 +276,22 @@ final class ToxSync {
     _files.dispose();
     _syncSessions.dispose();
     _connectionChanges.close();
+    _caughtUpChanges.close();
     _logger.unawaited('forget live facts', _db.clearLiveFacts(_profileId));
   }
 
   void handleEvent(Event event) {
+    _handle(event);
+    if (_syncSessions.caughtUp != _caughtUp) {
+      _caughtUp = !_caughtUp;
+      _caughtUpChanges.add(_caughtUp);
+      if (_caughtUp) {
+        _syncSessions.describe();
+      }
+    }
+  }
+
+  void _handle(Event event) {
     switch (event) {
       case ToxEventSelfConnectionStatus(:final connectionStatus):
         _connectionChanges.add(connectionStatus);
@@ -223,22 +299,22 @@ final class ToxSync {
         :final friendNumber,
         :final connectionStatus,
       ):
-        final online = connectionStatus != Tox_Connection.TOX_CONNECTION_NONE;
+        final online = connectionStatus != toxcore.Connection.none;
         final publicKey = _publicKeyOf(friendNumber);
-        // A linked account's friends' states come from its home device.
+        // Friend states for linked accounts are provided by the home device.
         if (publicKey != null && _home != null) {
           _logger.unawaited(
             'update online state',
             _db.updateLiveFacts(_profileId, [
               (
                 Subject.friend(publicKey),
-                FactValue.connection(Connection.values[connectionStatus.value]),
+                FactValue.connection(connectionStatus.fact),
               ),
             ]),
           );
         }
-        // Toxcore also says when only the connection changes, as between
-        // UDP and TCP: the friend was online all along.
+        // Toxcore also notifies on transport changes (e.g. UDP to TCP) when the
+        // friend was already online.
         if (online == _onlineFriends.contains(friendNumber)) {
           break;
         }
@@ -250,7 +326,11 @@ final class ToxSync {
             _calls?.friendOffline(publicKey);
           }
           _syncSessions.offline(friendNumber);
-          // Tox forgets the messages it hasn't delivered yet.
+          _typingTo.remove(friendNumber)?.cancel();
+          if (publicKey != null && _home != null) {
+            _friendTyping([publicKey], typing: false);
+          }
+          // Tox drops messages that have not been delivered yet.
           for (final message in _outgoing.values) {
             if (message.friendNumber == friendNumber) {
               message.pending.clear();
@@ -278,6 +358,11 @@ final class ToxSync {
               message.pending.remove(messageId)) {
             if (++message.delivered == message.parts.length) {
               _delivered(id);
+            } else {
+              _logger.unawaited(
+                'keep how much of a message arrived',
+                _db.setDeliveredParts(_profileId, id, message.delivered),
+              );
             }
             break;
           }
@@ -292,6 +377,26 @@ final class ToxSync {
         if (_publicKeyOf(friendNumber) case final pk?) {
           _home?.named(pk, utf8.decode(name, allowMalformed: true));
         }
+      case ToxEventFriendStatusMessage(:final friendNumber, :final message):
+        if (_publicKeyOf(friendNumber) case final pk?) {
+          _home?.fact(
+            Subject.friend(pk),
+            FactValue.statusMessage(utf8.decode(message, allowMalformed: true)),
+          );
+        }
+      case ToxEventFriendStatus(:final friendNumber, :final status):
+        if (_publicKeyOf(friendNumber) case final pk? when _home != null) {
+          _logger.unawaited(
+            'update away state',
+            _db.updateLiveFacts(_profileId, [
+              (Subject.friend(pk), FactValue.status(status.fact)),
+            ]),
+          );
+        }
+      case ToxEventFriendTyping(:final friendNumber, :final typing):
+        if (_publicKeyOf(friendNumber) case final pk? when _typingShown) {
+          _friendTyping([pk], typing: typing);
+        }
       case ToxEventFriendRequest(:final publicKey, :final message):
         _logger.i('Received friend request from ${publicKey.toJson()}');
         if (_home case final home?) {
@@ -300,7 +405,7 @@ final class ToxSync {
             break;
           }
           final known = home.state.friends[publicKey];
-          // Sent again, as clients do, it's the same request.
+          // Ignore duplicate friend requests resent by clients.
           if (known?.request == text || _toldRequests[publicKey] == text) {
             break;
           }
@@ -327,14 +432,14 @@ final class ToxSync {
       ):
         final home = _home;
         if (home == null) {
-          // A linked account's files come from its home device.
+          // Linked accounts receive files from the home device.
           if (_syncSessions.files case final files?) {
             files.offered(friendNumber, fileNumber, kind, fileSize);
           } else {
             _files.decline(friendNumber, fileNumber);
           }
         } else if (_publicKeyOf(friendNumber) case final pk?
-            when kind == Tox_File_Kind.TOX_FILE_KIND_AVATAR.value) {
+            when kind == FileKind.avatar) {
           _logger.unawaited(
             'receive an avatar',
             _avatarOffered(home, pk, friendNumber, fileNumber, fileSize),
@@ -369,22 +474,23 @@ final class ToxSync {
           e.fileNumber,
         ).controlled(e.friendNumber, e.fileNumber, e.control);
       default:
-        break;
+        _groups?.handleEvent(event);
     }
   }
 
-  // A linked account's files come from its home device.
+  // Linked accounts transfer files through the home device.
   ToxFiles get _toxFiles => _syncSessions.files ?? _files;
 
-  ToxFiles _filesOf(int friendNumber, int fileNumber) =>
+  ToxFiles _filesOf(FriendNumber friendNumber, FileNumber fileNumber) =>
       _avatars.moves(friendNumber, fileNumber) ? _avatars : _toxFiles;
 
-  /// Its file ID is its blob ID. An empty file says there's none.
+  /// Handle an offered avatar; the file ID is the blob ID. An empty file means
+  /// no avatar.
   Future<void> _avatarOffered(
     Home home,
     PublicKey pk,
-    int friendNumber,
-    int fileNumber,
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
     int size,
   ) async {
     if (size == 0 || size > maxAvatarSize) {
@@ -394,7 +500,7 @@ final class ToxSync {
       }
       return;
     }
-    final blob = BlobId(_tox.fileGetFileId(friendNumber, fileNumber));
+    final blob = BlobId(_tox.fileGetFileId(friendNumber, fileNumber).bytes);
     if (await _db.getAvatar(_profileId, blob) != null) {
       _avatars.decline(friendNumber, fileNumber);
       await home.avatarOf(pk, blob);
@@ -409,8 +515,8 @@ final class ToxSync {
     );
   }
 
-  /// An empty file says the account has none.
-  Future<void> _sendAvatar(int friendNumber) async {
+  /// Send the account avatar (or an empty file if unset).
+  Future<void> _sendAvatar(FriendNumber friendNumber) async {
     final blob = _profile?.settings.avatar;
     final bytes = blob == null
         ? Uint8List(0)
@@ -420,12 +526,16 @@ final class ToxSync {
     }
   }
 
-  PublicKey? _publicKeyOf(int friendNumber) => _friendNumbers.entries
+  PublicKey? _publicKeyOf(FriendNumber friendNumber) => _friendNumbers.entries
       .where((entry) => entry.value == friendNumber)
       .firstOrNull
       ?.key;
 
-  void _receive(int friendNumber, Tox_Message_Type type, Uint8List message) {
+  void _receive(
+    FriendNumber friendNumber,
+    MessageType type,
+    Uint8List message,
+  ) {
     final home = _home;
     final pk = _publicKeyOf(friendNumber);
     final friend = home?.state.friends[pk];
@@ -442,17 +552,21 @@ final class ToxSync {
     );
   }
 
-  /// Records a friend's message or file, and shows it unless it repeats one.
-  Future<NewEvent?> _recordIncoming(GraphId chat, EventContent content) async {
+  /// Record an incoming sync event and show a notification if needed.
+  Future<NewEvent?> _recordIncoming(
+    GraphId chat,
+    EventContent content, {
+    String? title,
+    String? sender,
+  }) async {
     final home = _home!;
     final recorded = await home.record(chat, content);
-    if (recorded case (final id, final event, _)
-        when !home.earlier.repeats(id, event, _formats)) {
+    if (recorded case (_, final event, _)) {
       final listed = notifying(
         [
           (
-            sender: null,
-            text: notificationText(content, _formats),
+            sender: sender,
+            text: notificationText(content, chat, _texts),
             time: DateTime.fromMillisecondsSinceEpoch(event.time),
           ),
         ],
@@ -463,7 +577,7 @@ final class ToxSync {
       if (listed.isNotEmpty) {
         _notifier?.notify(
           ChatRef(_profileId, chat),
-          home.state.friends[home.friendOf(chat)]?.name,
+          title ?? home.state.friends[home.friendOf(chat)]?.name,
           listed,
           _profile?.settings.nickname,
         );
@@ -489,10 +603,13 @@ final class ToxSync {
     }
     _profile = profile;
     _syncSessions
-      ..formats = _formats
+      ..texts = _texts
       ..link(profile.publicKey, profile.home?.publicKey);
     if (!first) {
       _home?.profileChanged(settings);
+      if (!settings.typingIndicators) {
+        _stopTyping();
+      }
       if (avatarChanged && _home != null) {
         for (final friendNumber in _onlineFriends) {
           _logger.unawaited('send our avatar', _sendAvatar(friendNumber));
@@ -507,6 +624,7 @@ final class ToxSync {
         ..add(
           _db.watchTransfers(_profileId).listen(_syncSessions.transfersChanged),
         );
+      ChatHost.instance.add(_profileId, earlier: _syncSessions.wantEarlier);
       _addFriend(
         home.publicKey,
         profile.pairingMessage == null ? null : home,
@@ -518,7 +636,54 @@ final class ToxSync {
     }
   }
 
-  /// Its home device connects and records them.
+  bool get _typingShown =>
+      _home != null && (_profile?.settings.typingIndicators ?? false);
+
+  void _userTyping(GraphId chat, {required bool typing}) {
+    final friend = _home?.friendOf(chat);
+    final friendNumber = friend == null ? null : _friendNumbers[friend];
+    if (friendNumber == null || !_typingShown) {
+      return;
+    }
+    _typingTo.remove(friendNumber)?.cancel();
+    if (typing) {
+      _typingTo[friendNumber] = Timer(_typingFor, () {
+        _typingTo.remove(friendNumber);
+        _tellTyping(friendNumber, typing: false);
+      });
+    }
+    _tellTyping(friendNumber, typing: typing);
+  }
+
+  void _tellTyping(FriendNumber friendNumber, {required bool typing}) {
+    try {
+      _tox.selfSetTyping(friendNumber, typing);
+    } on ApiException catch (e) {
+      _logger.w('Failed to tell friend $friendNumber of typing: $e');
+    }
+  }
+
+  void _friendTyping(Iterable<PublicKey> friends, {required bool typing}) =>
+      _logger.unawaited(
+        'update typing',
+        _db.updateLiveFacts(_profileId, [
+          for (final pk in friends)
+            (Subject.friend(pk), FactValue.typing(typing)),
+        ]),
+      );
+
+  void _stopTyping() {
+    for (final MapEntry(key: friendNumber, value: timer) in [
+      ..._typingTo.entries,
+    ]) {
+      timer.cancel();
+      _tellTyping(friendNumber, typing: false);
+    }
+    _typingTo.clear();
+    _friendTyping(_friendNumbers.keys, typing: false);
+  }
+
+  /// Start relayed calls; the home device connects and records them.
   void _startRelayedCalls(PublicKey account) {
     final audio = _callAudio;
     if (audio == null) {
@@ -550,10 +715,12 @@ final class ToxSync {
 
   Future<void> _startHome(Profile profile) async {
     final home = await Home.load(_db, profile);
+    _deliveredBefore = await _db.getDeliveredParts(_profileId);
     if (_disposed) {
       return;
     }
     _home = home;
+    ChatHost.instance.add(_profileId, typing: _userTyping);
     await home.endInterrupted(stopped: () => _disposed);
     if (_disposed) {
       return;
@@ -564,6 +731,23 @@ final class ToxSync {
       return;
     }
     _updateFriends();
+    final groups = _groups = ToxGroups(
+      _tox,
+      _db,
+      _profileId,
+      home,
+      (pk) => _friendNumbers[pk],
+      _publicKeyOf,
+      () => _nickname,
+      (chat, content, {title, sender}) => _logger.unawaited(
+        'save a group message',
+        _recordIncoming(chat, content, title: title, sender: sender),
+      ),
+    );
+    await groups.load();
+    if (_disposed) {
+      return;
+    }
     if (_callAudio case final audio?) {
       final calls = _calls = Calls(
         _profileId,
@@ -590,9 +774,20 @@ final class ToxSync {
 
   void _intents(List<StoredIntent> intents) => _logger.unawaited(
     'write intents',
-    _home!.intents(intents, _nickname).then((files) {
+    _home!.intents(intents, _nickname).then((written) async {
+      final (files, events) = written;
       for (final file in files) {
         _logger.unawaited('delete $file', deleteAttachment(file));
+      }
+      await _groups?.written(events);
+      for (final (_, event, _) in events) {
+        if (event.content
+            case WantFriend(:final pk) || UnwantFriend(:final pk)) {
+          // Clear the notified flag after handling the request so future
+          // requests from this peer will notify again.
+          _toldRequests.remove(pk);
+          _notifier?.unrequested(pk);
+        }
       }
       _updateFriends();
       _sendMessages();
@@ -604,7 +799,7 @@ final class ToxSync {
 
   void _transfersChanged(List<Transfer> transfers) {
     _transfers = transfers;
-    _files.incomingChanged(transfers);
+    _files.transfersChanged(transfers);
     _logger.unawaited(
       'start files',
       _home!.startFiles(transfers, _nickname).then((_) => _sendMessages()),
@@ -613,15 +808,13 @@ final class ToxSync {
 
   String get _nickname => _profile?.settings.nickname ?? '';
 
-  MessageFormats get _formats => formatsOn(
-    _knownFormats,
-    _profile?.settings.messageFormatsOff ?? const [],
-  );
+  MessageTexts get _texts =>
+      MessageTexts.hiding(_profile?.settings.hiddenAfterZero ?? const []);
 
-  /// Makes Tox's friends the account's.
+  /// Sync the Tox friend list with the account.
   void _updateFriends() {
     final friends = _home!.state.friends;
-    // Requests first, so re-adding a friend as a new contact sends one.
+    // Process friend requests first so re-adding a contact sends a new request.
     for (final requested in [true, false]) {
       for (final MapEntry(key: pk, value: friend) in friends.entries) {
         if (friend.wanted && (friend.nospam != null) == requested) {
@@ -640,9 +833,9 @@ final class ToxSync {
     _sendMessages();
   }
 
-  /// Adds [pk] to Tox, with a friend request to [address] if there is one.
-  /// A new request to a friend already added, such as one who deleted us,
-  /// adds them again to send it.
+  /// Add [pk] to Tox, sending a friend request to [address] if provided. If the
+  /// friend is already added (e.g. they deleted us), re-add them to send a new
+  /// request.
   void _addFriend(PublicKey pk, ToxAddress? address, [String? message]) {
     final request = address == null ? null : (address, message);
     if (_friendNumbers.containsKey(pk)) {
@@ -676,7 +869,8 @@ final class ToxSync {
     }
   }
 
-  /// A friend first coming online means they accepted our request.
+  /// Handle a friend first connecting online (confirming they accepted our
+  /// request).
   void _accepted(PublicKey pk) {
     if (_profile?.home?.publicKey == pk) {
       if (_profile?.pairingMessage != null) {
@@ -694,8 +888,15 @@ final class ToxSync {
   }
 
   void _delivered(EventId id) {
-    _outgoing.remove(id);
+    final message = _outgoing.remove(id);
     _home?.delivered(id);
+    _deliveredBefore.remove(id);
+    if (message != null && message.parts.length > 1) {
+      _logger.unawaited(
+        'forget how much of a message arrived',
+        _db.forgetDeliveredParts(_profileId, id),
+      );
+    }
   }
 
   void _sendMessages() {
@@ -717,6 +918,7 @@ final class ToxSync {
             friendNumber,
             kind,
             splitMessage(message, _maxMessageLength),
+            delivered: _deliveredBefore[id] ?? 0,
           ),
         );
       }
@@ -731,8 +933,8 @@ final class ToxSync {
     }
   }
 
-  /// Gives Tox the parts of [message] it doesn't have, from where it
-  /// stopped taking them.
+  /// Send the remaining parts of [message] to Tox starting after the last
+  /// accepted part.
   void _send(EventId id, _Outgoing message) {
     if (message.next == message.parts.length) {
       return;

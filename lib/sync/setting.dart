@@ -1,7 +1,7 @@
 import 'package:btox/models/crypto.dart';
-import 'package:btox/packets/messagepack.dart';
 import 'package:btox/sync/codec.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:toxcore/messagepack.dart';
 
 export 'package:btox/sync/codec.dart' show Kept;
 
@@ -10,7 +10,7 @@ part 'setting.freezed.dart';
 const _scopeAccount = 0;
 const _scopeConversation = 1;
 
-/// What a setting applies to.
+/// The target a setting applies to.
 @freezed
 sealed class Scope with _$Scope {
   const factory Scope.account() = AccountScope;
@@ -20,7 +20,7 @@ sealed class Scope with _$Scope {
   const factory Scope.unknown(int tag) = UnknownScope;
 }
 
-/// How pictures are sent in a conversation.
+/// Encoding used when sending pictures in a conversation.
 enum PictureEncoding { original, qoi }
 
 /// A setting, by kind. A scope has at most one of each kind.
@@ -32,8 +32,8 @@ sealed class Setting with _$Setting {
 
   const factory Setting.pictureFormat(PictureEncoding format) = PictureFormat;
 
-  /// Of a kind this version doesn't know, or that doesn't decode: kept and
-  /// passed on, but not acted on.
+  /// A setting with an unknown kind or undecodable payload. We preserve and
+  /// forward the bytes without applying the setting.
   const factory Setting.unknown(int kind) = UnknownSetting;
 
   static const muteKind = 0;
@@ -52,13 +52,14 @@ extension MuteHolds on Mute {
   bool holdsAt(DateTime now) => until?.isAfter(now) ?? true;
 }
 
-// The account is a bare tag, a conversation is `[tag, graph]`.
+// Encode an account scope as a bare tag and a conversation scope as
+// `[tag, graph]`.
 ArrayWriter addScope(ArrayWriter into, Scope scope) => switch (scope) {
   AccountScope() => into.uint(_scopeAccount),
   ConversationScope(:final graph) => into.array(
     ArrayWriter().uint(_scopeConversation).bin(graph.bytes),
   ),
-  // Never re-encoded: stores keep the bytes they received.
+  // Never re-encode; the store preserves the original received bytes.
   UnknownScope() => throw StateError('Unknown scopes are not written'),
 };
 
@@ -74,12 +75,12 @@ ArrayWriter _fields(Setting setting) => switch (setting) {
   Mute(:final until, :final mentions) =>
     ArrayWriter().optUint(until?.millisecondsSinceEpoch).flag(mentions),
   PictureFormat(:final format) => ArrayWriter().uint(format.index),
-  // Never re-encoded: stores keep the bytes they received.
+  // Never re-encode; the store preserves the original received bytes.
   UnknownSetting() => throw StateError('Unknown settings are not written'),
 };
 
-// `[kind, [fields]]`, its fields in an array even where there's one, so
-// every kind can gain fields, and a kept one as it came.
+// Encode as `[kind, [fields]]`. Always wrap fields in an array so future
+// versions can add fields. Write preserved settings verbatim as raw bytes.
 ArrayWriter addSetting(ArrayWriter into, Kept<Setting> setting) =>
     switch (setting.bytes) {
       final bytes? => into.raw(bytes),
@@ -103,7 +104,7 @@ Kept<Setting> readSetting(Fields f) {
             },
             mentions: s.flag(),
           ),
-          // Unknown formats send pictures as they are.
+          // Fall back to sending original pictures for unknown formats.
           Setting.pictureFormatKind => Setting.pictureFormat(
             PictureEncoding.values.elementAtOrNull(s.uint()) ??
                 PictureEncoding.original,
@@ -118,8 +119,8 @@ Kept<Setting> readSetting(Fields f) {
 }
 
 extension KeptSetting on Kept<Setting> {
-  /// [setting] in place of this one, with the fields of this one after its
-  /// own as they came.
+  /// Replace this setting with [setting] while preserving any extra trailing
+  /// fields from the original bytes (for the same kind).
   Kept<Setting> withSetting(Setting setting) {
     var fields = _fields(setting).encode();
     if (bytes case final bytes?) {

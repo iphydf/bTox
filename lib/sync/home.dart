@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:btox/db/database.dart';
-import 'package:btox/models/chat_log.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
@@ -22,7 +21,6 @@ final class Home {
   final store = EventStore();
   var state = AccountState.of(const []);
   final _fold = AccountFold();
-  late final earlier = EarlierRepeats(store);
   var _friends = const <GraphId, PublicKey>{};
   late final _writer = EventWriter(
     _db,
@@ -31,10 +29,10 @@ final class Home {
         store.author(graph, me, time, content, minRank: _deleted[graph] ?? 0),
     _saved,
   );
-  // Chats deleted here, by the rank their next event takes.
+  // Map of deleted chats to the minimum rank for their next event.
   final _deleted = <GraphId, int>{};
 
-  /// Our messages not delivered yet, by their Send event, with the friend.
+  /// Map of undelivered Send event IDs to the recipient friend.
   final undelivered = <EventId, PublicKey>{};
   final _sent = <EventId>{};
 
@@ -56,7 +54,7 @@ final class Home {
     final events = [
       for (final graph in home.store.graphs) ...home.store.eventsIn(graph),
     ];
-    // Deliveries after what they deliver.
+    // Process delivery events after the messages they deliver.
     for (final delivered in [false, true]) {
       for (final (id, event) in events) {
         if ((event.content is Delivered) == delivered) {
@@ -76,15 +74,15 @@ final class Home {
   }) => _writer.write(
     graph,
     () => switch (content) {
-      // A file whose chat was deleted has nothing left to end.
+      // If the chat was deleted, there is no file left to end.
       FileEnded(:final file) when !store.contains(file) => null,
       _ => content,
     },
     save: save,
   );
 
-  /// Ends what stopped with Tox, until [stopped]: friends' unfinished
-  /// files, which it forgets, and calls, which ended unrecorded.
+  /// End unfinished friend files (which Tox drops) and calls that ended
+  /// unrecorded when Tox stopped. Stop early if [stopped] returns true.
   Future<void> endInterrupted({required bool Function() stopped}) async {
     for (final transfer in await _db.watchTransfers(_profileId).first) {
       if (stopped()) {
@@ -138,8 +136,8 @@ final class Home {
   Future<void> avatarOf(PublicKey friend, BlobId? blob) =>
       _avatar(Subject.friend(friend), blob);
 
-  /// None is only recorded for a subject that had one. The picture it
-  /// replaces goes once nothing names it.
+  /// Ignore a null avatar if the subject already has none. Delete the replaced
+  /// image once nothing references it.
   Future<void> _avatar(Subject subject, BlobId? blob) async {
     final old = state.facts.avatarOf(subject);
     if (blob == null && old == null) {
@@ -152,7 +150,9 @@ final class Home {
     }
   }
 
-  /// Records what Tox says, unless the account knows it already.
+  /// Record a fact reported by Tox unless already stored in the account.
+  Future<void> fact(Subject subject, FactValue value) => _fact(subject, value);
+
   Future<void> _fact(Subject subject, FactValue value) => _writer.write(
     account,
     () => state.facts.of(subject).contains(value)
@@ -160,27 +160,32 @@ final class Home {
         : FactContent(subject: subject, value: value),
   );
 
-  /// Returns the files of the chats deleted with friends.
-  Future<List<String>> intents(
+  /// Process stored intents and return deleted attachment paths along with new
+  /// events for Tox.
+  Future<(List<String>, List<NewEvent>)> intents(
     List<StoredIntent> intents,
     String sender,
   ) async {
     final files = <String>[];
+    final events = <NewEvent>[];
     await _writer.intents(
       intents,
       account,
       (_) => sender,
-      save: (intent, event) async => files.addAll(switch (intent) {
-        StoredIntent(deleteChat: true, content: UnwantFriend(:final pk)) =>
-          await _deleteChat(intent, pk, event),
-        _ => await _db.writeIntent(intent, event),
-      }),
+      save: (intent, event) async {
+        files.addAll(switch (intent) {
+          StoredIntent(deleteChat: true, content: UnwantFriend(:final pk)) =>
+            await _deleteChat(intent, pk, event),
+          _ => await _db.writeIntent(intent, event),
+        });
+        events.add(event);
+      },
     );
-    return files;
+    return (files, events);
   }
 
-  /// The chat's next event ranks after everything deleted from it. Returns
-  /// its files.
+  /// Delete the chat so future events rank after everything removed. Return the
+  /// deleted file paths.
   Future<List<String>> _deleteChat(
     StoredIntent intent,
     PublicKey friend,
@@ -190,7 +195,6 @@ final class Home {
     final next = store.nextRank(chat, minRank: _deleted[chat] ?? 0);
     final files = await _db.writeIntent(intent, event, deleted: (chat, next));
     store.forget(chat);
-    earlier.forget(chat);
     undelivered.removeWhere((id, _) => !store.contains(id));
     _deleted[chat] = next;
     return files;
@@ -222,13 +226,13 @@ final class Home {
   Future<void> named(PublicKey pk, String name) =>
       _fact(Subject.friend(pk), FactValue.name(name));
 
-  /// A friend first coming online means they accepted our request.
+  /// Mark our friend request as accepted when the friend first appears online.
   Future<void> accepted(PublicKey pk) => _writer.write(
     account,
     () => state.friends[pk]?.nospam == null ? null : WantFriend(pk: pk),
   );
 
-  /// Tox took our message [id].
+  /// Record that Tox accepted our message [id].
   Future<void> sent(EventId id) => _writer.write(
     store[id]!.graph,
     () => _sent.contains(id) ? null : Sent(intent: id),
@@ -239,8 +243,8 @@ final class Home {
     () => undelivered.containsKey(id) ? Delivered(intent: id) : null,
   );
 
-  /// Whether [pk]'s request saying [message] was declined: their client
-  /// sends a request again until it's accepted.
+  /// Return whether a friend request from [pk] with [message] was declined (Tox
+  /// clients resend until accepted).
   bool declined(PublicKey pk, String message) {
     String? asked;
     var refused = false;
@@ -279,7 +283,7 @@ final class Home {
   }
 }
 
-/// Events of [me]'s account written one after another, before it runs.
+/// Authors sequential account events for [me] before the account runs.
 final class AccountWriter {
   final PublicKey me;
   final store = EventStore();

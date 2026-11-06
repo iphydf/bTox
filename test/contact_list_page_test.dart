@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/toxcore.dart' show Tox_Message_Type;
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/content.dart';
@@ -23,6 +22,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:toxcore/tox.dart';
 
 import 'mocks/fake_call_media.dart';
 import 'mocks/settle.dart';
@@ -38,7 +38,7 @@ void main() {
     final db = Database(NativeDatabase.memory());
     final alice = PublicKey(Uint8List.fromList(List.filled(32, 1)));
     final bob = PublicKey(Uint8List.fromList(List.filled(32, 2)));
-    // Drift doesn't progress in the test's fake async zone.
+    // Drift does not progress in the fake async test zone.
     final home = (await tester.runAsync(() async {
       final profileId = await db.addProfile(
         ProfilesCompanion.insert(
@@ -84,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await changes(), [(alice, true, false), (bob, false, false)]);
 
-    // As the background service records it.
+    // Simulate the background service recording the changes.
     home.record(home.account, WantFriend(pk: alice));
     home.record(home.account, UnwantFriend(pk: bob));
     await settle(
@@ -114,7 +114,7 @@ void main() {
       ],
       [(Scope.conversation(home.chatWith(alice)), false)],
     );
-    // As the background service records it.
+    // Simulate the background service recording the mute.
     home.intents(muted, 'Me');
     await settle(
       tester,
@@ -152,7 +152,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    // The chat goes too, unless unticked.
+    // This also deletes the chat unless unticked.
     expect(await changes(), [
       (alice, true, false),
       (bob, false, false),
@@ -165,7 +165,7 @@ void main() {
     await tester.runAsync(db.close);
   });
 
-  testWidgets('group chats merge, show apart, and show relayed names', (
+  testWidgets('group chats merge, show apart, show relayed names, and leave', (
     tester,
   ) async {
     final db = Database(NativeDatabase.memory());
@@ -203,7 +203,7 @@ void main() {
             from: bot,
             sender: 'bot',
             message: utf8.encode('<Bob> hi'),
-            kind: Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+            kind: MessageType.normal,
           ),
         );
       }
@@ -242,7 +242,7 @@ void main() {
     expect(find.byType(MergeChatPage), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // As the background service records it.
+    // Simulate the background service recording the merge.
     home.record(home.account, merge(merged: true));
     await settle(tester, until: () => chat('Conference').evaluate().isEmpty);
 
@@ -271,6 +271,27 @@ void main() {
     ]);
     home.record(home.account, relayBot(relays: false));
     await settle(tester, until: () => relayed.evaluate().isEmpty);
+
+    await pick('Conference', 'Leave chat');
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    final leave = Wish(
+      subject: Subject.chat(conference),
+      value: const FactValue.joined(false),
+    );
+    await settle(tester, until: () async => (await intents()).length > 2);
+    expect(await tester.runAsync(intents), [
+      merge(merged: false),
+      relayBot(relays: false),
+      leave,
+    ]);
+    expect(find.text('Left "Conference"'), findsOneWidget);
+    // Simulate the home device recording the fact after leaving the conference.
+    home.record(
+      home.account,
+      FactContent(subject: leave.subject, value: leave.value),
+    );
+    await settle(tester, until: () => chat('Conference').evaluate().isEmpty);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
@@ -380,89 +401,94 @@ void main() {
     await tester.runAsync(db.close);
   });
 
-  testWidgets('the calls tab lists calls, the missed ones marked, with a '
-      'button to call friends online back', (tester) async {
-    final db = Database(NativeDatabase.memory());
-    final media = FakeCallMedia()..ringsOverLockScreen = false;
-    final platform = BtoxCallMedia.instance;
-    BtoxCallMedia.instance = media;
-    addTearDown(() => BtoxCallMedia.instance = platform);
-    final alice = PublicKey(Uint8List.fromList(List.filled(32, 1)));
-    final bob = PublicKey(Uint8List.fromList(List.filled(32, 2)));
-    final profileId = (await tester.runAsync(
-      () => db.addProfile(
-        ProfilesCompanion.insert(
-          signedIn: const Value(true),
-          settings: ProfileSettings(nickname: 'Me', statusMessage: ''),
-          secretKey: SecretKey(Uint8List(32)),
-          publicKey: PublicKey(Uint8List(32)),
-          nospam: ToxAddressNospam(0),
+  testWidgets(
+    'the calls tab lists calls, the missed ones marked, with a button to call friends online back',
+    (tester) async {
+      final db = Database(NativeDatabase.memory());
+      final media = FakeCallMedia()..ringsOverLockScreen = false;
+      final platform = BtoxCallMedia.instance;
+      BtoxCallMedia.instance = media;
+      addTearDown(() => BtoxCallMedia.instance = platform);
+      final alice = PublicKey(Uint8List.fromList(List.filled(32, 1)));
+      final bob = PublicKey(Uint8List.fromList(List.filled(32, 2)));
+      final profileId = (await tester.runAsync(
+        () => db.addProfile(
+          ProfilesCompanion.insert(
+            signedIn: const Value(true),
+            settings: ProfileSettings(nickname: 'Me', statusMessage: ''),
+            secretKey: SecretKey(Uint8List(32)),
+            publicKey: PublicKey(Uint8List(32)),
+            nospam: ToxAddressNospam(0),
+          ),
         ),
-      ),
-    ))!;
-    CallRecord call(PublicKey friend, String name, CallContent content) => (
-      chat: ChatSummary(
-        ref: ChatRef(
-          profileId,
-          GraphId.friend(PublicKey(Uint8List(32)), friend),
+      ))!;
+      CallRecord call(PublicKey friend, String name, CallContent content) => (
+        chat: ChatSummary(
+          ref: ChatRef(
+            profileId,
+            GraphId.friend(PublicKey(Uint8List(32)), friend),
+          ),
+          name: name,
+          key: friend,
+          online: friend == alice,
         ),
-        name: name,
-        key: friend,
-        online: friend == alice,
-      ),
-      entry: ChatEntry(
-        event: EventId(Uint8List(32)..[0] = name.length),
-        mine: !content.incoming,
-        notice: true,
-        timestamp: DateTime(2025, 1, 1),
-        content: content,
-      ),
-    );
+        entry: ChatEntry(
+          event: EventId(Uint8List(32)..[0] = name.length),
+          mine: !content.incoming,
+          notice: true,
+          timestamp: DateTime(2025, 1, 1),
+          content: content,
+        ),
+      );
 
-    await tester.pumpWidget(
-      testApp(
-        const ContactListPage(),
-        overrides: [
-          databaseProvider.overrideWith((ref) => db),
-          connectionStatusProvider.overrideWithValue(null),
-          callHistoryProvider(profileId).overrideWithValue([
-            call(
-              alice,
-              'Alice',
-              const CallContent(
-                incoming: false,
-                ended: true,
-                duration: Duration(minutes: 2, seconds: 31),
+      await tester.pumpWidget(
+        testApp(
+          const ContactListPage(),
+          overrides: [
+            databaseProvider.overrideWith((ref) => db),
+            connectionStatusProvider.overrideWithValue(null),
+            callHistoryProvider(profileId).overrideWithValue([
+              call(
+                alice,
+                'Alice',
+                const CallContent(
+                  incoming: false,
+                  ended: true,
+                  duration: Duration(minutes: 2, seconds: 31),
+                ),
               ),
-            ),
-            call(bob, 'Bob', const CallContent(incoming: true, ended: true)),
-          ]),
-          canCallProvider(profileId).overrideWithValue(true),
-        ],
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Calls'));
-    await tester.pumpAndSettle();
+              call(bob, 'Bob', const CallContent(incoming: true, ended: true)),
+            ]),
+            canCallProvider(profileId).overrideWithValue(true),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Calls'));
+      await tester.pumpAndSettle();
 
-    expect(find.textContaining('· 2:31'), findsOneWidget);
-    expect(find.byIcon(Icons.call_made), findsOneWidget);
-    expect(find.byIcon(Icons.call_missed), findsOneWidget);
-    final buttons = tester.widgetList<IconButton>(
-      find.widgetWithIcon(IconButton, Icons.call),
-    );
-    expect([for (final b in buttons) b.onPressed != null], [true, false]);
-    await tester.tap(find.widgetWithIcon(IconButton, Icons.call).first);
-    await tester.tap(find.text('Allow'));
-    await tester.pumpAndSettle();
-    expect(find.text("Calls can't ring over the lock screen"), findsOneWidget);
-    expect(media.asked, [
-      'microphone permission',
-      'allow ringing over the lock screen',
-    ]);
+      expect(find.text('2:31'), findsOneWidget);
+      expect(find.byIcon(Icons.call_made), findsOneWidget);
+      expect(find.byIcon(Icons.call_missed), findsOneWidget);
+      final buttons = tester.widgetList<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.call),
+      );
+      expect([for (final b in buttons) b.onPressed != null], [true, false]);
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.call).first);
+      await tester.tap(find.text('Allow'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("Calls can't ring over the lock screen"),
+        findsOneWidget,
+      );
+      expect(media.asked, [
+        'microphone permission',
+        'allow ringing over the lock screen',
+      ]);
 
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    await tester.runAsync(db.close);
-  });
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.runAsync(db.close);
+    },
+  );
 }

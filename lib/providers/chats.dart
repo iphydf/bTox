@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:btox/db/database.dart';
-import 'package:btox/messages/message_format.dart';
+import 'package:btox/messages/message_text.dart';
 import 'package:btox/models/chat_details.dart';
 import 'package:btox/models/chat_log.dart';
 import 'package:btox/models/chat_merge.dart';
@@ -12,7 +12,7 @@ import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
 import 'package:btox/providers/database.dart';
 import 'package:btox/providers/drafts.dart';
-import 'package:btox/providers/message_formats.dart';
+import 'package:btox/providers/message_texts.dart';
 import 'package:btox/providers/profiles.dart';
 import 'package:btox/sync/account.dart';
 import 'package:btox/sync/event.dart';
@@ -33,18 +33,16 @@ Stream<List<(EventId, SyncEvent)>> _syncEvents(
 
 @riverpod
 Stream<Map<GraphId, ChatEntry>> _latestEntries(Ref ref, Id<Profiles> id) {
-  final formats = ref.watch(messageFormatsProvider(id));
-  return watchDb(ref, (db) => db.watchLatestEntries(id, formats));
+  final texts = ref.watch(messageTextsProvider(id));
+  return watchDb(ref, (db) => db.watchLatestEntries(id, texts));
 }
 
 @riverpod
-Stream<Map<GraphId, List<int>>> _receivedRanks(Ref ref, Id<Profiles> id) {
-  final formats = ref.watch(messageFormatsProvider(id));
-  return watchDb(ref, (db) => db.watchReceivedRanks(id, formats));
-}
+Stream<Map<GraphId, List<int>>> _receivedRanks(Ref ref, Id<Profiles> id) =>
+    watchDb(ref, (db) => db.watchReceivedRanks(id));
 
-/// The newest event of each conversation a chat shows, which showing the
-/// chat reads up to.
+/// Newest event in every graph shown by [chat], used to mark the chat read when
+/// opened.
 @riverpod
 Map<GraphId, (int, EventId)> newestEvents(Ref ref, ChatRef chat) {
   final newest = <GraphId, (int, EventId)>{};
@@ -86,12 +84,12 @@ typedef ChatSender = ({
   PublicKey key,
   String name,
   int messages,
-  // Of them, those that look like a bot relayed them.
+  // Number of those messages that look relayed by a bot.
   int relayed,
 });
 
-/// Who has written in a group chat, by their last name, those whose
-/// messages look relayed first.
+/// List senders in a group chat with their latest display name, putting senders
+/// with relayed messages first.
 @riverpod
 List<ChatSender> chatSenders(Ref ref, ChatRef chat) {
   final senders = <PublicKey, ChatSender>{};
@@ -128,6 +126,10 @@ List<GraphId> _graphsOf(Ref ref, ChatRef chat) => [
     side.graph,
 ];
 
+bool isTyping(Facts live, PublicKey pk) =>
+    live.find(Subject.friend(pk), (v) => v is TypingValue ? v.typing : null) ??
+    false;
+
 bool isOnline(Facts live, PublicKey pk) =>
     live.find(
       Subject.friend(pk),
@@ -135,7 +137,7 @@ bool isOnline(Facts live, PublicKey pk) =>
     ) ??
     false;
 
-/// What Tox says now, as long as it runs.
+/// Stream current transient facts reported by Tox while running.
 @riverpod
 Stream<Facts> liveFacts(Ref ref, Id<Profiles> id) =>
     watchDb(ref, (db) => db.watchLiveFacts(id));
@@ -148,7 +150,8 @@ Stream<Map<EventId, Transfer>> _transfers(Ref ref, Id<Profiles> id) =>
       },
     );
 
-/// The account of a profile: a linked one's, or the one this device runs.
+/// Account state for a profile (either the linked home account or the local
+/// account).
 @riverpod
 AsyncValue<AccountState> account(Ref ref, Id<Profiles> id) {
   final key = ref.watch(
@@ -163,7 +166,8 @@ AsyncValue<AccountState> account(Ref ref, Id<Profiles> id) {
   return ref.watch(_accountStateProvider(id, GraphId.account(key)));
 }
 
-/// What the account [graph] says, added to as its events come.
+/// Stream the folded account state for [graph], updated incrementally as events
+/// arrive.
 @riverpod
 Stream<AccountState> _accountState(Ref ref, Id<Profiles> id, GraphId graph) {
   final fold = AccountFold();
@@ -173,7 +177,7 @@ Stream<AccountState> _accountState(Ref ref, Id<Profiles> id, GraphId graph) {
 PublicKey _accountKey(Profile profile) =>
     profile.home?.publicKey ?? profile.publicKey;
 
-/// A linked account's name as last synced, read once.
+/// Read the last synced name of a linked account once.
 Future<String?> linkedAccountName(Database db, Profile profile) async {
   final home = profile.home;
   if (home == null) {
@@ -192,7 +196,8 @@ typedef ProfileIdentity = ({
   BlobId? avatar,
 });
 
-/// A linked profile shows its account's identity, not this device's key.
+/// A linked profile displays the synced account identity instead of the local
+/// device key.
 @riverpod
 ProfileIdentity profileIdentity(Ref ref, Profile profile) {
   if (profile.home case final home?) {
@@ -266,7 +271,8 @@ AsyncValue<List<ChatSummary>> chatsForProfile(Ref ref, Id<Profiles> id) {
   );
 }
 
-/// Now, as the mutes of [id]'s chats see it, again when the next one ends.
+/// Current time used to check chat mutes for [id]. Rebuilds when the next
+/// active mute expires.
 @riverpod
 DateTime _muteClock(Ref ref, Id<Profiles> id) {
   final now = clock.now();
@@ -294,7 +300,8 @@ DateTime _muteClock(Ref ref, Id<Profiles> id) {
   return now;
 }
 
-/// A chat, also one no longer in the list, as a deleted friend's.
+/// Return the summary for [chat], including closed chats removed from the list
+/// (e.g. a deleted friend).
 @riverpod
 AsyncValue<ChatSummary> chat(Ref ref, ChatRef chat) => ref
     .watch(chatsForProfileProvider(chat.profile))
@@ -308,6 +315,9 @@ AsyncValue<ChatSummary> chat(Ref ref, ChatRef chat) => ref
 @riverpod
 AsyncValue<ChatDetails> chatDetails(Ref ref, ChatRef chat) {
   final live = ref.watch(liveFactsProvider(chat.profile)).value;
+  final linked = ref.watch(
+    profileProvider(chat.profile).select((p) => p.value?.home != null),
+  );
   final account = ref.watch(accountProvider(chat.profile));
   final self = ref.watch(
     profilesProvider.select(
@@ -320,7 +330,7 @@ AsyncValue<ChatDetails> chatDetails(Ref ref, ChatRef chat) {
   if (self == null) {
     return const AsyncLoading();
   }
-  // Only a chat with a relay bot, merged with none, has one side.
+  // Only an unmerged chat with a relay bot has a single merge side.
   final relayed = switch (ref.watch(chatMergeProvider(chat))?.sides) {
     [MergeSide(:final bots)] => relayedNames(
       ref.watch(_syncEventsProvider(chat.profile, chat.graph)).value ??
@@ -337,6 +347,11 @@ AsyncValue<ChatDetails> chatDetails(Ref ref, ChatRef chat) {
           self,
           account.value ?? AccountState.of(const []),
           live,
+          // Member lists are available when running locally, or while connected
+          // to the home device.
+          running:
+              !linked ||
+              (live?.of(const Subject.account()).isNotEmpty ?? false),
           relayed: relayed,
         ),
       );
@@ -370,8 +385,8 @@ AsyncValue<List<ChatEntry>> chatEntries(Ref ref, ChatRef chat) {
       );
 }
 
-/// How far a linked account's file got: the home device's progress, with
-/// this device's transfer to or from the home on top.
+/// Combine the file transfer progress on the home device with the local
+/// transfer to or from that home device.
 FileProgress _linkedProgress(FileProgress? home, Transfer here) => switch ((
   home?.state,
   here,
@@ -379,8 +394,8 @@ FileProgress _linkedProgress(FileProgress? home, Transfer here) => switch ((
   (FileState.done || FileState.cancelled, Transfer(incoming: false)) => home!,
   (_, Transfer(incoming: false, state: FileState.cancelled)) =>
     const FileProgress(state: FileState.cancelled),
-  // Ours on its way to the home device, then the home's to send on,
-  // which it doesn't show.
+  // Outgoing file. We first upload it to the home device; the home device then
+  // forwards it without progress updates.
   (_, Transfer(incoming: false, :final state, :final transferred)) =>
     FileProgress(
       state: FileState.active,
@@ -394,10 +409,13 @@ FileProgress _linkedProgress(FileProgress? home, Transfer here) => switch ((
   _ => home ?? const FileProgress(),
 };
 
-// One per chat, so its entries are added to as its events come.
+// Maintain a ChatLog per chat so we update entries incrementally as events
+// arrive.
 @riverpod
-ChatLog _chatLog(Ref ref, ChatRef chat) =>
-    ChatLog(ref.watch(messageFormatsProvider(chat.profile)));
+ChatLog _chatLog(Ref ref, ChatRef chat) => ChatLog(
+  ref.watch(messageTextsProvider(chat.profile)),
+  group: ref.watch(chatProvider(chat).select((c) => c.value?.chatId != null)),
+);
 
 @riverpod
 AsyncValue<List<ChatEntry>> _eventEntries(Ref ref, ChatRef chat) {
@@ -412,10 +430,11 @@ AsyncValue<List<ChatEntry>> _eventEntries(Ref ref, ChatRef chat) {
       .whenData(log.update);
 }
 
-// One per merged chat, so its entries are added to as its events come.
+// Maintain a MergedLog per merged chat so we update entries incrementally as
+// events arrive.
 @riverpod
 MergedLog _mergedLog(Ref ref, ChatRef chat) =>
-    MergedLog(ref.watch(messageFormatsProvider(chat.profile)));
+    MergedLog(ref.watch(messageTextsProvider(chat.profile)));
 
 @riverpod
 AsyncValue<List<MergedEntry>> _mergedEntries(Ref ref, ChatRef chat) {
@@ -472,7 +491,7 @@ List<ChatSummary> _chats(
     final draft? => draft.attachments.firstOrNull,
     null => null,
   };
-  // Shown with the chats into which they're merged.
+  // Graphs hidden because they appear inside a merged chat.
   final hidden = {
     for (final merge in merges.values)
       for (final side in merge.sides.skip(1)) side.graph,
@@ -480,14 +499,16 @@ List<ChatSummary> _chats(
 
   final chats = [
     for (final MapEntry(key: pk, value: friend) in account.friends.entries)
-      // This device is one of the home device's friends.
-      if (friend.wanted && pk != device)
+      // Skip other linked devices of this account (they appear in the home
+      // friend list but are not user chats).
+      if (friend.wanted && pk != device && !account.devices.containsKey(pk))
         ChatSummary(
           ref: ChatRef(profile, GraphId.friend(home, pk)),
           name: friend.name,
           key: pk,
           avatar: account.facts.avatarOf(Subject.friend(pk)),
           online: isOnline(live, pk),
+          typing: isTyping(live, pk),
           unread: unread(GraphId.friend(home, pk)),
           mute: muteOf(GraphId.friend(home, pk)),
           last: latest[GraphId.friend(home, pk)],

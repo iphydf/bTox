@@ -1,5 +1,5 @@
-// What only bTox does; test/sync/conformance holds what every implementation
-// does.
+// Tests specific to bTox; shared tests for all implementations are in
+// test/sync/conformance.
 
 import 'dart:typed_data';
 
@@ -30,7 +30,7 @@ final _bob = PublicKey(Uint8List(32)..fillRange(0, 32, 2));
 
 void main() {
   test('reads a file of unknown size as the most it can be', () {
-    // A home device's file of unknown size, as toxcore gives it.
+    // Encode a home device file using the unknown size value from toxcore.
     final file = SyncEvent(
       graph: GraphId.account(_alice),
       author: _alice,
@@ -89,7 +89,8 @@ void main() {
       ),
     ]) {
       final state = AccountState.of([(rootId, root), a, b]);
-      // The same when they come one at a time, and from the start again.
+      // We get the same state when folding events incrementally or restarting
+      // from the beginning.
       for (final events in [
         [(rootId, root), a, b],
         [(rootId, root), b, a],
@@ -116,7 +117,8 @@ void main() {
       }
     }
     expect(failed, isTrue);
-    // Its own bytes, not a view of the packet's, which may be much more.
+    // Expect a copy rather than a view into the packet buffer (which may be
+    // much larger).
     final packet = Uint8List.fromList(_helloPacket);
     final hello = reassembler.push(packet)!;
     packet.fillRange(0, packet.length, 0);

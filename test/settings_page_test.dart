@@ -1,7 +1,7 @@
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/toxcore.dart' show Tox_Connection;
 import 'package:btox/models/connection_status.dart';
 import 'package:btox/models/crypto.dart';
+import 'package:btox/models/persistence.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/pages/settings_page.dart';
 import 'package:btox/providers/connection_status.dart';
@@ -10,6 +10,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toxcore/tox.dart';
 
 import 'mocks/test_app.dart';
 
@@ -23,7 +24,7 @@ Future<void> _withSettingsPage(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final db = Database(NativeDatabase.memory());
-  // Drift doesn't progress in the test's fake async zone.
+  // Drift does not progress in the fake async zone.
   final profile = (await tester.runAsync(() async {
     final id = await db.addProfile(
       ProfilesCompanion.insert(
@@ -50,7 +51,7 @@ Future<void> _withSettingsPage(
 
   await body(db, profile);
 
-  // Unmount so the profile stream closes before the database.
+  // Unmount the widget so the profile stream closes before the database.
   await tester.pumpWidget(const SizedBox());
   await tester.pumpAndSettle();
   await tester.runAsync(db.close);
@@ -70,19 +71,41 @@ Future<ProfileSettings> _saved(
 }))!.settings;
 
 void main() {
-  testWidgets('toggling stay online saves the setting', (tester) async {
+  testWidgets('choosing what to do while closed saves it', (tester) async {
     await _withSettingsPage(tester, (db, profile) async {
-      expect(_switchValue(tester, 'Stay online when closed'), isTrue);
+      expect(find.text('Stay online'), findsOneWidget);
 
-      await tester.tap(find.text('Stay online when closed'));
+      await tester.tap(find.text('While closed'));
+      await tester.pumpAndSettle();
+      // Only accounts with a home can be woken.
+      expect(
+        find.text('Only accounts with a home device can be woken'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Only while open'));
       final saved = await tester.runAsync(() async {
         await pumpEventQueue();
         return db.watchAppSettings().first;
       });
-      expect(saved!.stayOnline, isFalse);
+      expect(saved!.whileClosed, WhileClosed.offline);
 
       await tester.pumpAndSettle();
-      expect(_switchValue(tester, 'Stay online when closed'), isFalse);
+      expect(find.text('Only while open'), findsOneWidget);
+    });
+  });
+
+  testWidgets('auto-accepting files reads up to its size, or never', (
+    tester,
+  ) async {
+    await _withSettingsPage(tester, (db, profile) async {
+      expect(find.text('Auto-accept files'), findsOneWidget);
+      expect(find.text('Up to 4.0 MB'), findsOneWidget);
+      await tester.tap(find.text('Auto-accept files'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Never'));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(find.text('Never'), findsOneWidget);
     });
   });
 
@@ -137,7 +160,7 @@ void main() {
         );
       },
       status: const ConnectionStatus(
-        connection: Tox_Connection.TOX_CONNECTION_NONE,
+        connection: Connection.none,
         proxyProblem: ProxyProblem.unreachable,
         proxy: '127.0.0.1:9050',
       ),

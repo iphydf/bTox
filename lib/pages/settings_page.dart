@@ -1,19 +1,19 @@
 import 'package:btox/attachments/attachments.dart';
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/tox_library.dart';
-import 'package:btox/ffi/toxcore.dart';
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/logger.dart';
 import 'package:btox/models/app_defaults.dart';
 import 'package:btox/models/connection_status.dart';
+import 'package:btox/models/persistence.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/platform/any_platform.dart';
 import 'package:btox/providers/chats.dart';
 import 'package:btox/providers/connection_status.dart';
 import 'package:btox/providers/database.dart';
-import 'package:btox/providers/message_formats.dart';
 import 'package:btox/providers/profiles.dart';
+import 'package:btox/providers/tox_library.dart';
 import 'package:btox/services/backup.dart';
+import 'package:btox/services/push.dart';
 import 'package:btox/widgets/account_picker.dart';
 import 'package:btox/widgets/chat_file_bubble.dart';
 import 'package:btox/widgets/database_write.dart';
@@ -27,6 +27,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
+import 'package:toxcore/ffi/toxcore.dart';
 
 const _logger = Logger(['SettingsPage']);
 
@@ -60,16 +61,7 @@ final class SettingsPage extends ConsumerWidget {
         children: [
           _SectionHeader(l10n.appSettings),
           if (defaultTargetPlatform == TargetPlatform.android)
-            SwitchListTile(
-              title: Text(l10n.stayOnline),
-              subtitle: Text(l10n.stayOnlineHint),
-              value: appSettings?.stayOnline ?? true,
-              onChanged: (value) => save(
-                (db) => db.updateAppSettings(
-                  AppSettingsCompanion(stayOnline: Value(value)),
-                ),
-              ),
-            ),
+            const _WhileClosedTile(),
           if (filesSupported)
             ListTile(
               title: Text(l10n.autoAcceptFiles),
@@ -112,20 +104,14 @@ final class SettingsPage extends ConsumerWidget {
             onTap: () => importProfileFile(context, ref),
           ),
           _SectionHeader(l10n.accountSettings(name)),
-          for (final format in ref.watch(knownMessageFormatsProvider))
+          // Only profiles this device runs can show typing.
+          if (profile.home == null)
             SwitchListTile(
-              title: Text(format.title(l10n)),
-              subtitle: Text(format.description(l10n)),
-              value: !settings.messageFormatsOff.contains(format.id),
-              onChanged: (on) => updateSettings(
-                (s) => s.copyWith(
-                  messageFormatsOff: [
-                    for (final id in s.messageFormatsOff)
-                      if (id != format.id) id,
-                    if (!on) format.id,
-                  ],
-                ),
-              ),
+              title: Text(l10n.typingIndicators),
+              subtitle: Text(l10n.typingIndicatorsHint),
+              value: settings.typingIndicators,
+              onChanged: (on) =>
+                  updateSettings((s) => s.copyWith(typingIndicators: on)),
             ),
           SwitchListTile(
             title: Text(l10n.udpEnabled),
@@ -202,6 +188,151 @@ final class SettingsPage extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A choice for while bTox is closed: a mode, plus the push app when waking.
+typedef _WhileClosedChoice = ({WhileClosed mode, String? app});
+
+/// The choice of how bTox gets new messages while it's closed. Only homes wake
+/// accounts, so push apps show only if every account has a home.
+final class _WhileClosedTile extends ConsumerWidget {
+  const _WhileClosedTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final settings = ref.watch(appSettingsProvider).value;
+    final allLinked = ref
+        .watch(signedInProfilesProvider)
+        .every((profile) => profile.home != null);
+    // A local account stays online in place of being woken.
+    final mode = switch (settings?.whileClosed ?? WhileClosed.stayOnline) {
+      WhileClosed.wake when !allLinked => WhileClosed.stayOnline,
+      final mode => mode,
+    };
+    final app = settings?.pushApp;
+    return ListTile(
+      title: Text(l10n.whileClosed),
+      subtitle: FutureBuilder(
+        future: app == null ? null : pushAppName(app),
+        builder: (context, name) => Text(switch (mode) {
+          WhileClosed.stayOnline => l10n.stayOnline,
+          WhileClosed.wake => l10n.wakeThrough(name.data ?? app ?? ''),
+          WhileClosed.offline => l10n.onlyWhileOpen,
+        }),
+      ),
+      onTap: () async {
+        final choice = await showDialog<_WhileClosedChoice>(
+          context: context,
+          builder: (context) =>
+              _WhileClosedDialog(mode: mode, app: app, canWake: allLinked),
+        );
+        if (choice == null || !context.mounted) {
+          return;
+        }
+        final (mode: chosenMode, app: chosen) = choice;
+        if (chosen != app) {
+          await stopWaking();
+        }
+        if (!context.mounted) {
+          return;
+        }
+        final saved = await ref.write(
+          context,
+          (db) => db.updateAppSettings(
+            AppSettingsCompanion(
+              whileClosed: Value(chosenMode),
+              pushApp: Value(chosen),
+              // The new endpoint comes from the push app after registration.
+              pushUrl: chosen == app ? const Value.absent() : const Value(null),
+              pushKey: chosen == app ? const Value.absent() : const Value(null),
+              pushAuth: chosen == app
+                  ? const Value.absent()
+                  : const Value(null),
+            ),
+          ),
+        );
+        if (saved && chosen != null && chosen != app) {
+          await wakeThrough(chosen);
+        }
+      },
+    );
+  }
+}
+
+final class _WhileClosedDialog extends StatelessWidget {
+  final WhileClosed mode;
+  final String? app;
+  final bool canWake;
+
+  const _WhileClosedDialog({
+    required this.mode,
+    required this.app,
+    required this.canWake,
+  });
+
+  /// Return the installed push apps and their names.
+  static Future<List<(String, String)>> _apps() async => [
+    for (final app in await pushApps()) (app, await pushAppName(app) ?? app),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    Widget option(_WhileClosedChoice choice, String title, String hint) =>
+        RadioListTile<_WhileClosedChoice>(
+          value: choice,
+          title: Text(title),
+          subtitle: Text(hint),
+        );
+    return SimpleDialog(
+      title: Text(l10n.whileClosed),
+      children: [
+        RadioGroup<_WhileClosedChoice>(
+          groupValue: (mode: mode, app: mode == WhileClosed.wake ? app : null),
+          onChanged: (choice) => Navigator.pop(context, choice),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              option(
+                (mode: WhileClosed.stayOnline, app: null),
+                l10n.stayOnline,
+                l10n.stayOnlineHint,
+              ),
+              if (!canWake)
+                ListTile(enabled: false, title: Text(l10n.wakingNeedsHome))
+              else
+                FutureBuilder(
+                  future: _apps(),
+                  builder: (context, apps) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (app, name)
+                          in apps.data ?? const <(String, String)>[])
+                        option(
+                          (mode: WhileClosed.wake, app: app),
+                          l10n.wakeThrough(name),
+                          l10n.wakeThroughHint,
+                        ),
+                      if (apps.data case [])
+                        ListTile(
+                          enabled: false,
+                          title: Text(l10n.installPushApp),
+                        ),
+                    ],
+                  ),
+                ),
+              option(
+                (mode: WhileClosed.offline, app: null),
+                l10n.onlyWhileOpen,
+                l10n.onlyWhileOpenHint,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -291,7 +422,7 @@ final class _ExportTile extends HookConsumerWidget {
 }
 
 String _autoAcceptText(AppLocalizations l10n, int size) =>
-    size == 0 ? l10n.never : fileSizeText(size);
+    size == 0 ? l10n.never : l10n.autoAcceptUpTo(fileSizeText(size));
 
 final class _SectionHeader extends StatelessWidget {
   final String title;

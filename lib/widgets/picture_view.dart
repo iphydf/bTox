@@ -1,7 +1,7 @@
 import 'package:btox/attachments/attachments.dart';
 import 'package:flutter/material.dart';
 
-/// A picture on the whole screen, to zoom into.
+/// Full-screen picture viewer with zoom support.
 final class PictureView extends StatelessWidget {
   final String path;
 

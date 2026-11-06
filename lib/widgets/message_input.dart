@@ -20,15 +20,15 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 const _logger = Logger(['MessageInput']);
 
 const _kPanelHeight = 280.0;
-// How much of a short screen, as in landscape, a panel takes at most, so
-// the chat stays in sight.
+// Maximum fraction of a short screen (like landscape) that a panel may occupy
+// so the chat stays visible.
 const _kMaxPanelShare = 0.5;
 const _draftSize = 64.0;
 const _draftPadding = 4.0;
 const _kKeyboardTimeout = Duration(milliseconds: 500);
 
-// Restarts Android's keyboard, as its own text fields do when their text is
-// replaced, so it goes back to letters.
+// Restart the Android keyboard so it returns to letters (just like native text
+// fields do when text is replaced).
 const _keyboard = MethodChannel('btox/keyboard');
 
 enum _EditMode { text, attachment, emoji }
@@ -38,12 +38,14 @@ final class MessageInput extends HookWidget {
   final String hintText;
   final ChatDraft draft;
   final bool recentEmojis;
-  // Tox only sends files to friends.
+  // Whether file sending is enabled (friends only in Tox).
   final bool files;
   final bool picturesAsQoi;
 
-  /// Whether [Content] was sent. What wasn't comes back to the draft.
+  /// Return whether [Content] was sent. Unsent items return to the draft.
   final Future<bool> Function(Content) onSend;
+
+  final void Function({required bool typing})? onTyping;
 
   const MessageInput({
     super.key,
@@ -54,15 +56,15 @@ final class MessageInput extends HookWidget {
     this.files = true,
     this.picturesAsQoi = false,
     required this.onSend,
+    this.onTyping,
   });
 
   @override
   Widget build(BuildContext context) {
     final messageInputController = draft.text;
     final messageInputFocus = useFocusNode();
-    // Coming back from a page over the chat would give the field its focus
-    // again, which opens a phone's keyboard: there it takes none while
-    // covered.
+    // Returning from a page above the chat would refocus the input and open the
+    // phone keyboard. Disable focus on mobile while another route covers it.
     final covered = switch (defaultTargetPlatform) {
       TargetPlatform.android ||
       TargetPlatform.iOS => ModalRoute.of(context)?.secondaryAnimation,
@@ -86,11 +88,12 @@ final class MessageInput extends HookWidget {
 
     final inset = MediaQuery.viewInsetsOf(context).bottom;
     final systemBar = MediaQuery.viewPaddingOf(context).bottom;
-    // A panel takes the keyboard's place, so the input stays where it was.
+    // Match the keyboard height so the input stays in place when opening a
+    // panel.
     final panelHeight = _useKeyboardHeight(inset) ?? _kPanelHeight;
 
-    // The panel's space, held while the keyboard comes to take it, until it
-    // stops rising or never starts.
+    // Reserve the panel height while the keyboard animates in (cleared once it
+    // stops rising or times out).
     final held = useState<double?>(null);
     useEffect(
       () => held.value == null
@@ -106,8 +109,12 @@ final class MessageInput extends HookWidget {
       SystemChannels.textInput.invokeMethod<void>('TextInput.show');
     }
 
+    void typed() =>
+        onTyping?.call(typing: messageInputController.text.isNotEmpty);
+
     void reset() {
       messageInputController.text = '';
+      typed();
       if (AnyPlatform.instance.isAndroid) {
         _logger.unawaited(
           'restart the keyboard',
@@ -133,10 +140,12 @@ final class MessageInput extends HookWidget {
       final text = messageInputController.text.trim();
       final attachments = drafts.value;
       final reply = replyingTo;
+      final privateReply = draft.privateReply;
       if (text.isEmpty && attachments.isEmpty) {
         return;
       }
-      // A reply starts with what it answers, quoted as Tox clients quote.
+      // Prefix replies with the quoted original message (matching other Tox
+      // clients).
       final quote = switch (reply) {
         final reply? => quoted(reply.plainText),
         null => null,
@@ -161,7 +170,7 @@ final class MessageInput extends HookWidget {
                 : '$text\n$since';
           }
           if (unsent.contains(quoteContent)) {
-            draft.replyingTo.value = reply;
+            draft.reply(reply!, privately: privateReply);
           }
           drafts.value = [
             ...attachments.where(unsent.contains),
@@ -172,7 +181,8 @@ final class MessageInput extends HookWidget {
       }
     }
 
-    // Replying goes on to writing the reply, as it's chosen, not in a build.
+    // Open the keyboard when starting a reply (in a listener, not during
+    // build).
     final showsKeyboard = useRef(showKeyboard)..value = showKeyboard;
     useEffect(() {
       void replying() {
@@ -198,6 +208,8 @@ final class MessageInput extends HookWidget {
       _EditMode.emoji => EmojiPicker(
         key: const Key('emojiPicker'),
         textEditingController: messageInputController,
+        onEmojiSelected: (_, _) => typed(),
+        onBackspacePressed: typed,
         config: Config(
           height: null,
           categoryViewConfig: CategoryViewConfig(
@@ -332,6 +344,7 @@ final class MessageInput extends HookWidget {
                                       showKeyboard();
                                     }
                                   },
+                                  onChanged: (_) => typed(),
                                   onSubmitted: (_) => send(),
                                   contentInsertionConfiguration:
                                       ContentInsertionConfiguration(
@@ -411,8 +424,8 @@ final class MessageInput extends HookWidget {
   }
 }
 
-/// The open keyboard's height, once it has been seen: the largest inset since
-/// it last closed, as it's less while the keyboard moves.
+/// Return the open keyboard height once seen. We track the largest inset since
+/// the keyboard last closed because it is smaller while animating.
 double? _useKeyboardHeight(double inset) {
   final open = useRef(0.0);
   final height = useRef<double?>(null);
@@ -451,7 +464,8 @@ final class _Draft extends StatelessWidget {
       FileContent(:final path, :final name) =>
         imagePreview(
               path,
-              // Cropped to a square, so wide images need twice the size.
+              // Request double the size because wide images are cropped to a
+              // square.
               size: (2 * _draftSize * MediaQuery.devicePixelRatioOf(context))
                   .round(),
             ) ??
