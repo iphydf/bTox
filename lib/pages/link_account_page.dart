@@ -4,6 +4,7 @@ import 'package:btox/logger.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/providers/database.dart';
+import 'package:btox/providers/device_name.dart';
 import 'package:btox/providers/tox.dart';
 import 'package:btox/sync/pairing.dart';
 import 'package:flutter/material.dart';
@@ -11,9 +12,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 const _logger = Logger(['LinkAccountPage']);
-
-// What the home device sees this device as.
-const _deviceName = 'bTox';
 
 final class LinkAccountPage extends HookConsumerWidget {
   const LinkAccountPage({super.key});
@@ -33,17 +31,15 @@ final class LinkAccountPage extends HookConsumerWidget {
       }
       linking.value = true;
       try {
-        final (secretKey, publicKey) = await ref.read(
-          newKeyPairProvider.future,
+        final (secretKey, publicKey, _) = await ref.read(
+          newIdentityProvider.future,
         );
         final database = await ref.read(databaseProvider.future);
+        final device = deviceLabel(await ref.read(deviceNameProvider.future));
         await database.transaction(() async {
           final id = await database.addProfile(
             ProfilesCompanion.insert(
-              settings: ProfileSettings(
-                nickname: _deviceName,
-                statusMessage: '',
-              ),
+              settings: ProfileSettings(nickname: device, statusMessage: ''),
               secretKey: secretKey,
               publicKey: publicKey,
               nospam: ToxAddressNospam(0),

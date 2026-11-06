@@ -41,6 +41,7 @@ final class BubbleFooter extends StatelessWidget {
       ChatContentState.pending => Icons.schedule,
       ChatContentState.sent => Icons.done,
       ChatContentState.delivered || ChatContentState.seen => Icons.done_all,
+      ChatContentState.failed => Icons.error_outline,
     };
     final footer = Row(
       mainAxisSize: MainAxisSize.min,

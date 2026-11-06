@@ -37,6 +37,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Not isDebuggable: Flutter would make the release a debug build.
+        manifestPlaceholders["debuggable"] = (project.findProperty("debuggable") != null).toString()
     }
 
     signingConfigs {
@@ -51,6 +53,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["debuggable"] = "true"
+        }
         release {
             // Without the release key, the debug key, so `flutter run --release` works.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

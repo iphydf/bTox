@@ -1,9 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:btox/api/toxcore/tox.dart';
 import 'package:btox/attachments/attachments.dart';
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/toxcore.dart' show Tox_File_Control;
 import 'package:btox/logger.dart';
 import 'package:btox/models/app_defaults.dart';
 import 'package:btox/models/content.dart';
@@ -15,11 +13,12 @@ import 'package:btox/sync/event.dart';
 import 'package:btox/sync/session_message.dart';
 import 'package:btox/sync/store.dart';
 import 'package:clock/clock.dart';
+import 'package:toxcore/tox.dart';
 
 const _logger = Logger(['LinkedFiles']);
 
 /// A file of the home device's, by friend number and file number.
-typedef _Key = (int, int);
+typedef _Key = (FriendNumber, FileNumber);
 
 final class _Moving {
   final Transfer row;
@@ -44,11 +43,13 @@ final class LinkedFiles implements ToxFiles {
 
   var _transfers = const <Transfer>[];
   // The home device, while in a session with it.
-  int? _home;
+  FriendNumber? _home;
   // Asked of the home device in this session.
   final _wanted = <BlobId>{};
   // Files whose fetch was decided on, so it's decided once.
   final _ended = <EventId>{};
+  // Files accepted here, so that this device answers each once.
+  final _accepted = <EventId>{};
   // The ends of files whose start hasn't come yet.
   final _endsWaiting = <EventId, (SyncEvent, BlobId)>{};
   final _incoming = <_Key, _Moving>{};
@@ -76,14 +77,14 @@ final class LinkedFiles implements ToxFiles {
   /// A session with the home device, [home], started, or ended with null.
   /// Toxcore drops the transfers of a friend that goes offline, and blobs
   /// cut off are asked for again in the next session.
-  void session(int? home) {
+  void session(FriendNumber? home) {
     _home = home;
     _wanted.clear();
     // A session started again asks for its blobs again, so those still
     // moving would stall.
     if (home != null) {
       for (final key in [..._incoming.keys, ..._outgoing.keys]) {
-        _control(key, Tox_File_Control.TOX_FILE_CONTROL_CANCEL);
+        _control(key, FileControl.cancel);
       }
     }
     _stop();
@@ -117,13 +118,11 @@ final class LinkedFiles implements ToxFiles {
       }
     }
     for (final row in _transfers) {
-      if (row
-          case Transfer(
-            incoming: true,
-            state: FileState.active,
-            blobId: final blob?,
-          )
-          when _wanted.add(blob)) {
+      if (row case Transfer(
+        incoming: true,
+        state: FileState.active,
+        blobId: final blob?,
+      ) when _wanted.add(blob)) {
         _toHome(WantBlob(blob));
       }
     }
@@ -135,13 +134,11 @@ final class LinkedFiles implements ToxFiles {
         _send(blob);
       case NoBlob(:final blob):
         for (final row in _transfers) {
-          if (row
-              case Transfer(
-                incoming: true,
-                state: FileState.active,
-                blobId: final b?,
-              )
-              when b == blob) {
+          if (row case Transfer(
+            incoming: true,
+            state: FileState.active,
+            blobId: final b?,
+          ) when b == blob) {
             _logger.unawaited(
               'give up the file',
               _db.setTransferState(row.id, FileState.cancelled),
@@ -158,20 +155,47 @@ final class LinkedFiles implements ToxFiles {
   Future<void> fetchEnded(
     EventStore store,
     Iterable<(EventId, SyncEvent)> events,
+    Set<GraphId> friendChats,
   ) async {
     for (final (id, event) in events) {
       switch (event.content) {
         case FileEnded(ok: true, :final file, :final blob?):
           await _fetchFile(store, event, file, blob);
         // A file's end can come before its start.
-        case FileStarted():
+        case FileStarted(:final incoming, :final size):
           if (_endsWaiting.remove(id) case (final ended, final blob)) {
             await _fetchFile(store, ended, id, blob);
+          } else if (incoming &&
+              size <= autoAcceptSize &&
+              friendChats.contains(event.graph)) {
+            await _accept(store, id, event.graph);
           }
         default:
           break;
       }
     }
+  }
+
+  /// Accepts a file from a friend up to [autoAcceptSize]: the home device waits
+  /// for an answer before it takes one.
+  Future<void> _accept(EventStore store, EventId file, GraphId graph) async {
+    final answered = store
+        .eventsIn(graph)
+        .any(
+          (e) => switch (e.$2.content) {
+            FileEnded(file: final f) ||
+            FileAnswered(file: final f) => f == file,
+            _ => false,
+          },
+        );
+    if (answered || !_accepted.add(file)) {
+      return;
+    }
+    await _db.addIntent(
+      _profileId,
+      FileAnswered(file: file, accepted: true),
+      graph: graph,
+    );
   }
 
   Future<void> _fetchFile(
@@ -238,7 +262,7 @@ final class LinkedFiles implements ToxFiles {
         home,
         blobFileKind,
         row.size,
-        blob.bytes,
+        FileId(blob.bytes),
         Uint8List(0),
       );
       _outgoing[(home, fileNumber)] = _Moving(row, file);
@@ -250,10 +274,15 @@ final class LinkedFiles implements ToxFiles {
 
   /// Takes a file the home device sends if it's a blob asked of it, and
   /// cancels any other.
-  void offered(int friendNumber, int fileNumber, int kind, int size) {
+  void offered(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    FileKind kind,
+    int size,
+  ) {
     final key = (friendNumber, fileNumber);
     final blob = friendNumber == _home && kind == blobFileKind
-        ? BlobId(_tox.fileGetFileId(friendNumber, fileNumber))
+        ? BlobId(_tox.fileGetFileId(friendNumber, fileNumber).bytes)
         : null;
     if (blob != null &&
         _wanted.contains(blob) &&
@@ -270,7 +299,7 @@ final class LinkedFiles implements ToxFiles {
     }
     final row = blob == null ? null : _fetchOf(blob);
     if (row == null) {
-      _control(key, Tox_File_Control.TOX_FILE_CONTROL_CANCEL);
+      _control(key, FileControl.cancel);
       return;
     }
     try {
@@ -285,10 +314,10 @@ final class LinkedFiles implements ToxFiles {
       _incoming[key] = _Moving(row, file);
     } catch (e) {
       _logger.e('Cannot write ${row.path}: $e');
-      _control(key, Tox_File_Control.TOX_FILE_CONTROL_CANCEL);
+      _control(key, FileControl.cancel);
       return;
     }
-    _control(key, Tox_File_Control.TOX_FILE_CONTROL_RESUME);
+    _control(key, FileControl.resume);
   }
 
   Transfer? _fetchOf(BlobId blob) => _wanted.contains(blob)
@@ -301,7 +330,12 @@ final class LinkedFiles implements ToxFiles {
       : null;
 
   @override
-  void chunk(int friendNumber, int fileNumber, int position, Uint8List data) {
+  void chunk(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    int position,
+    Uint8List data,
+  ) {
     final key = (friendNumber, fileNumber);
     final moving = _incoming[key];
     if (moving == null) {
@@ -332,7 +366,12 @@ final class LinkedFiles implements ToxFiles {
   }
 
   @override
-  void requested(int friendNumber, int fileNumber, int position, int length) {
+  void requested(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    int position,
+    int length,
+  ) {
     final key = (friendNumber, fileNumber);
     final moving = _outgoing[key];
     if (moving == null) {
@@ -370,8 +409,12 @@ final class LinkedFiles implements ToxFiles {
   /// A blob the home device cancelled is asked for again in the next
   /// session.
   @override
-  void controlled(int friendNumber, int fileNumber, Tox_File_Control control) {
-    if (control != Tox_File_Control.TOX_FILE_CONTROL_CANCEL) {
+  void controlled(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    FileControl control,
+  ) {
+    if (control != FileControl.cancel) {
       return;
     }
     final key = (friendNumber, fileNumber);
@@ -379,7 +422,7 @@ final class LinkedFiles implements ToxFiles {
     _outgoing.remove(key)?.file.close();
   }
 
-  void _control(_Key key, Tox_File_Control control) {
+  void _control(_Key key, FileControl control) {
     try {
       _tox.fileControl(key.$1, key.$2, control);
     } on ApiException catch (e) {
