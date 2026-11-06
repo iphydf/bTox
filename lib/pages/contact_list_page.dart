@@ -1,27 +1,28 @@
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/logger.dart';
-import 'package:btox/models/chat_log.dart';
+import 'package:btox/models/chat_texts.dart';
 import 'package:btox/models/chat_view.dart';
+import 'package:btox/models/connection_status.dart';
 import 'package:btox/models/content.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
-import 'package:btox/pages/add_contact_page.dart';
+import 'package:btox/pages/add_page.dart';
 import 'package:btox/pages/call_page.dart';
 import 'package:btox/pages/chat_page.dart';
-import 'package:btox/pages/merge_chat_page.dart';
+import 'package:btox/pages/user_profile_page.dart';
 import 'package:btox/providers/calls.dart';
 import 'package:btox/providers/chats.dart';
-import 'package:btox/providers/database.dart';
+import 'package:btox/providers/connection_status.dart';
 import 'package:btox/providers/profiles.dart';
 import 'package:btox/sync/account.dart';
 import 'package:btox/sync/event.dart';
+import 'package:btox/widgets/add_profile_dialog.dart';
+import 'package:btox/widgets/avatar_title.dart';
 import 'package:btox/widgets/call_entry.dart';
 import 'package:btox/widgets/chat_avatar.dart';
 import 'package:btox/widgets/chat_invite_list_item.dart';
 import 'package:btox/widgets/chat_list_item.dart';
-import 'package:btox/widgets/confirm_dialog.dart';
-import 'package:btox/widgets/connection_status_icon.dart';
 import 'package:btox/widgets/database_write.dart';
 import 'package:btox/widgets/dates.dart';
 import 'package:btox/widgets/friend_request_list_item.dart';
@@ -29,6 +30,9 @@ import 'package:btox/widgets/load_failed.dart';
 import 'package:btox/widgets/main_menu.dart';
 import 'package:btox/widgets/mute_chat.dart';
 import 'package:btox/widgets/passphrase_dialog.dart';
+import 'package:btox/widgets/profile_avatar.dart';
+import 'package:btox/widgets/remove_chat.dart';
+import 'package:btox/widgets/tox_id_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -50,26 +54,26 @@ final class ContactListPage extends HookConsumerWidget {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    // A linked account's friend requests go to its home device.
-    final local = profile.home == null;
-    final requests = local
-        ? ref.watch(friendRequestsProvider(profile.id)).entries.toList()
-        : const <MapEntry<PublicKey, String>>[];
+    final requests = ref
+        .watch(friendRequestsProvider(profile.id))
+        .entries
+        .toList();
     final invites = ref.watch(chatInvitesProvider(profile.id));
     final friends = ref.watch(accountProvider(profile.id)).value?.friends;
+    final me = ref.watch(profileIdentityProvider(profile));
     Future<void> answer(
       EventId id,
       AccountInvite invite, {
       required bool join,
     }) async {
       String? password;
-      // Tox checks a group's password only after it takes the invite, which
-      // it takes only once.
+      // Tox checks the group password only after accepting the invite. It only
+      // accepts each invite once.
       if (join && invite.kind == ChatKind.group) {
         final entered = await showPassphraseDialog(
           context,
           title: invite.name,
-          action: l10n.joinInvite,
+          action: l10n.join,
           run: (password) => password,
           optional: true,
           helper: l10n.groupPasswordHelper,
@@ -113,32 +117,27 @@ final class ContactListPage extends HookConsumerWidget {
             .where((c) => c.mute == null)
             .fold(0, (n, c) => n + c.unread);
 
+    void add() => Navigator.push(context, AddPage.route(profile));
+
     return Scaffold(
-      drawer: MainMenu(profile: profile),
+      drawer: MainMenu(
+        profile: profile,
+        onAddProfile: () => addProfile(context, ref),
+      ),
       appBar: AppBar(
-        title: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: SizedBox(
-                height: 24,
-                width: 24,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: const ConnectionStatusIcon(),
-                ),
-              ),
+        title: AvatarTitle(
+          avatar: ProfileAvatar(profile),
+          title: profileName(l10n, me.name),
+          subtitle: connectionStatusText(
+            l10n,
+            ref.watch(connectionStatusProvider),
+          ),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => UserProfilePage(profileId: profile.id),
             ),
-            Expanded(
-              child: Text(
-                AppLocalizations.of(context)!.titleWithAccount(
-                  ref.watch(profileIdentityProvider(profile)).name ??
-                      AppLocalizations.of(context)!.linkedAccount,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
       body: switch (tab.value) {
@@ -148,12 +147,21 @@ final class ContactListPage extends HookConsumerWidget {
             if (requests.isEmpty && invites.isEmpty && chats.isEmpty) {
               return _Empty(
                 icon: Icons.chat_bubble_outline,
-                title: AppLocalizations.of(context)!.noChats,
-                hint: local ? AppLocalizations.of(context)!.noChatsHint : null,
+                title: l10n.noChats,
+                hint: l10n.noChatsHint,
+                actions: [
+                  FilledButton(onPressed: add, child: Text(l10n.addFriend)),
+                  FilledButton.tonal(
+                    onPressed: () => copyToxId(context, me.address),
+                    child: Text(l10n.copyToxId),
+                  ),
+                ],
               );
             }
             final above = requests.length + invites.length;
             return ListView.builder(
+              // Leave room for the add button below the last chat.
+              padding: const EdgeInsets.only(bottom: 88),
               itemCount: above + chats.length,
               itemBuilder: (context, index) {
                 if (index < requests.length) {
@@ -180,19 +188,7 @@ final class ContactListPage extends HookConsumerWidget {
                     _logger.d('Opening chat ${chat.ref}');
                     Navigator.push(context, ChatPage.route(chat.ref));
                   },
-                  onLongPress: (chat) => _chatActions(
-                    context,
-                    ref,
-                    chat,
-                    delete: switch (chat.key) {
-                      final PublicKey pk when local => (deleteChat) => want(
-                        pk,
-                        wanted: false,
-                        deleteChat: deleteChat,
-                      ),
-                      _ => null,
-                    },
-                  ),
+                  onLongPress: (chat) => _chatActions(context, ref, chat),
                 );
               },
             );
@@ -225,32 +221,12 @@ final class ContactListPage extends HookConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: !local || tab.value != _Tab.chats
+      floatingActionButton: tab.value != _Tab.chats
           ? null
           : FloatingActionButton(
-              key: const Key('addContactButton'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => AddContactPage(
-                    own: {profile.publicKey},
-                    onAddContact: (address, message) async {
-                      final db = await ref.read(databaseProvider.future);
-                      await db.addIntent(
-                        profile.id,
-                        WantFriend(
-                          pk: address.publicKey,
-                          requestMessage: message,
-                          nospam: address.nospam,
-                        ),
-                      );
-                      _logger.d('Added contact: ${address.publicKey}');
-                    },
-                    selfName: profile.settings.nickname,
-                  ),
-                ),
-              ),
-              tooltip: AppLocalizations.of(context)!.addContact,
+              key: const Key('addButton'),
+              onPressed: add,
+              tooltip: l10n.addFriendOrGroup,
               child: const Icon(Icons.add),
             ),
     );
@@ -259,17 +235,11 @@ final class ContactListPage extends HookConsumerWidget {
   Future<void> _chatActions(
     BuildContext context,
     WidgetRef ref,
-    ChatSummary chat, {
-    Future<void> Function(bool deleteChat)? delete,
-  }) async {
+    ChatSummary chat,
+  ) async {
     final l10n = AppLocalizations.of(context)!;
-    final account = ref.read(accountProvider(chat.ref.profile)).value;
     final merged =
         (ref.read(chatMergeProvider(chat.ref))?.sides.length ?? 0) > 1;
-    final relayBot = account?.relayBots.entries
-        .where((r) => r.key.graph == chat.ref.graph)
-        .firstOrNull
-        ?.value;
     final picked = await showModalBottomSheet<_ChatAction>(
       context: context,
       builder: (context) => SafeArea(
@@ -288,39 +258,19 @@ final class ContactListPage extends HookConsumerWidget {
                 chat.mute == null ? _ChatAction.mute : _ChatAction.unmute,
               ),
             ),
-            if (delete != null)
+            if (chat.key is PublicKey)
               ListTile(
                 leading: const Icon(Icons.delete_outline),
-                title: Text(l10n.deleteContact),
-                onTap: () => Navigator.pop(context, _ChatAction.delete),
+                title: Text(l10n.removeFriend),
+                onTap: () => Navigator.pop(context, _ChatAction.remove),
               ),
-            if (chat.key is! PublicKey)
+            // Hide Leave on merged chats, because it would only leave one of
+            // the underlying chats.
+            if (chat.chatId != null && !merged)
               ListTile(
-                leading: Icon(merged ? Icons.call_split : Icons.merge),
-                title: Text(merged ? l10n.unmergeChat : l10n.mergeChat),
-                onTap: () => Navigator.pop(
-                  context,
-                  merged ? _ChatAction.unmerge : _ChatAction.merge,
-                ),
-              ),
-            if (chat.key is! PublicKey && !merged)
-              ListTile(
-                leading: Icon(
-                  relayBot == null
-                      ? Icons.smart_toy_outlined
-                      : Icons.person_off_outlined,
-                ),
-                title: Text(
-                  relayBot == null
-                      ? l10n.relayBotNames
-                      : l10n.stopRelayBotNames,
-                ),
-                onTap: () => Navigator.pop(
-                  context,
-                  relayBot == null
-                      ? _ChatAction.relayBot
-                      : _ChatAction.noRelayBot,
-                ),
+                leading: const Icon(Icons.logout),
+                title: Text(l10n.leaveChat),
+                onTap: () => Navigator.pop(context, _ChatAction.leave),
               ),
           ],
         ),
@@ -332,82 +282,31 @@ final class ContactListPage extends HookConsumerWidget {
     switch (picked) {
       case _ChatAction.mute:
         await muteChat(context, ref, chat);
-        return;
       case _ChatAction.unmute:
         await unmuteChat(context, ref, chat.ref);
-        return;
-      case _ChatAction.delete:
-        await _confirmDelete(context, delete!, chat.name);
-        return;
-      case _ChatAction.merge:
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => MergeChatPage(chat: chat)),
-        );
-        return;
-      case _ChatAction.relayBot:
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => RelayBotPage(chat: chat)),
-        );
-        return;
-      case _ChatAction.noRelayBot:
-        _logger.i('No more names from the relay bot in ${chat.ref.graph}');
-        await ref.write(
-          context,
-          (db) => db.addIntent(
-            chat.ref.profile,
-            RelayBot(chat: chat.chatId!, bot: relayBot!, relays: false),
-          ),
-        );
-        return;
-      case _ChatAction.unmerge:
-        await ref.write(
-          context,
-          (db) => db.showApart(
-            chat.ref.profile,
-            chat.ref.graph,
-            account?.merges ?? const {},
-          ),
-        );
-    }
-  }
-
-  Future<void> _confirmDelete(
-    BuildContext context,
-    Future<void> Function(bool deleteChat) delete,
-    String? contactName,
-  ) async {
-    final l10n = AppLocalizations.of(context)!;
-    final name = contactName ?? l10n.defaultContactName;
-    final deleteChat = await confirmWithOption(
-      context,
-      title: l10n.deleteContact,
-      message: l10n.deleteContactMessage(name),
-      action: l10n.delete,
-      option: l10n.deleteChatToo,
-    );
-    if (deleteChat == null) {
-      return;
-    }
-    _logger.i('Deleting contact $name');
-    await delete(deleteChat);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.contactDeleted(name))));
+      case _ChatAction.remove:
+        await removeFriend(context, ref, chat, chat.key as PublicKey);
+      case _ChatAction.leave:
+        await leaveChat(context, ref, chat);
     }
   }
 }
 
-enum _ChatAction { mute, unmute, delete, merge, unmerge, relayBot, noRelayBot }
+enum _ChatAction { mute, unmute, remove, leave }
 
-/// What a tab shows with nothing in it.
+/// Placeholder widget shown when a tab is empty.
 final class _Empty extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? hint;
+  final List<Widget> actions;
 
-  const _Empty({required this.icon, required this.title, this.hint});
+  const _Empty({
+    required this.icon,
+    required this.title,
+    this.hint,
+    this.actions = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -431,6 +330,8 @@ final class _Empty extends StatelessWidget {
                 ),
               ),
             ],
+            if (actions.isNotEmpty) const SizedBox(height: 16),
+            ...actions,
           ],
         ),
       ),
@@ -474,14 +375,20 @@ final class _Calls extends ConsumerWidget {
                 Icon(callIcon(call), size: 16, color: color),
                 const SizedBox(width: 4),
                 Flexible(
-                  child: Text(switch (call.duration) {
-                    final duration? => l10n.callWithDuration(
-                      recentText(context, entry.timestamp),
-                      durationText(duration),
-                    ),
-                    null => recentText(context, entry.timestamp),
-                  }),
+                  child: Text(
+                    recentText(context, entry.timestamp),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+                if (call.duration case final duration?) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    durationText(duration),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
             trailing: switch (chat.key) {

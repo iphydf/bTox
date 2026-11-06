@@ -4,17 +4,9 @@
     "@defaultContactName": {
         "description": "The default name for a contact when the name is not yet known"
     },
-    "addContact": "添加联系人",
-    "@addContact": {
-        "description": "The text for the button to add a contact"
-    },
     "message": "消息",
     "@message": {
         "description": "The text for the message field"
-    },
-    "messageInput": "Tox 消息",
-    "@messageInput": {
-        "description": "The placeholder text for the message input field"
     },
     "re": "回复：{message}",
     "@re": {
@@ -32,7 +24,7 @@
     },
     "copyToxId": "复制 Tox ID",
     "@copyToxId": {
-        "description": "The tooltip for copying your own Tox ID"
+        "description": "The button that copies your own Tox ID"
     },
     "toxIdCopied": "已复制 Tox ID",
     "@toxIdCopied": {
@@ -40,7 +32,7 @@
     },
     "defaultAddContactMessage": "嗨，我是 {nick}，来 bTox 上和我聊天吧！",
     "@defaultAddContactMessage": {
-        "description": "The default message to send when adding a contact",
+        "description": "The default message to send when adding a friend",
         "placeholders": {
             "nick": {
                 "type": "String",
@@ -64,7 +56,7 @@
     },
     "add": "添加",
     "@add": {
-        "description": "The text for the button to add a contact"
+        "description": "The title of the page that adds friends and groups"
     },
     "toxIdLengthError": "必须是 {length} 个十六进制字符",
     "@toxIdLengthError": {
@@ -92,9 +84,9 @@
     "@menuSettings": {
         "description": "The text for the settings menu item"
     },
-    "nickLengthError": "昵称必须为 1 到 {max} 个字符",
+    "nickLengthError": "名字必须为 1 到 {max} 个字符",
     "@nickLengthError": {
-        "description": "The error message when the nickname is too short or too long",
+        "description": "The error message when the name of a profile is too short or too long",
         "placeholders": {
             "max": {
                 "type": "int",
@@ -112,17 +104,13 @@
             }
         }
     },
-    "profileTextFieldNick": "昵称",
-    "@profileTextFieldNick": {
-        "description": "The text for the nickname field"
-    },
     "profileTextFieldUserStatusMessage": "状态消息",
     "@profileTextFieldUserStatusMessage": {
         "description": "The text for the status message field"
     },
-    "avatarChoose": "选择图片",
+    "avatarChoose": "添加图片",
     "@avatarChoose": {
-        "description": "The button that picks a picture to make the account's avatar"
+        "description": "The button that picks a picture for a profile without one"
     },
     "avatarRemove": "移除图片",
     "@avatarRemove": {
@@ -132,17 +120,9 @@
     "@avatarUnusable": {
         "description": "Shown when a picked picture can't be made the account's avatar"
     },
-    "applyChanges": "应用更改",
-    "@applyChanges": {
-        "description": "The text for the button to apply changes"
-    },
-    "applied": "已应用",
-    "@applied": {
-        "description": "The text when changes have been applied"
-    },
     "newProfile": "新建个人资料",
     "@newProfile": {
-        "description": "The title text for the create profile dialog"
+        "description": "The title of the page that creates a profile"
     },
     "create": "创建",
     "@create": {
@@ -154,7 +134,7 @@
     },
     "logoutMessage": "在你重新登录之前，{name} 将不再接收消息。",
     "@logoutMessage": {
-        "description": "Asks whether to sign the current account out",
+        "description": "Asks whether to sign the profile out",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -166,7 +146,7 @@
     "@deleteProfile": {
         "description": "The text for the delete profile menu item"
     },
-    "deleteProfileMessage": "确定要删除你的个人资料“{name}”吗？此操作无法撤销，将删除你的所有联系人和消息。请确保你已备份。",
+    "deleteProfileMessage": "这会从此设备上删除“{name}”及其 Tox ID 和聊天。请确保你已备份。",
     "@deleteProfileMessage": {
         "description": "The message to confirm the deletion of a profile",
         "placeholders": {
@@ -184,29 +164,21 @@
     "@delete": {
         "description": "The text for the delete button"
     },
-    "acceptFriendRequest": "接受好友请求",
-    "@acceptFriendRequest": {
-        "description": "The tooltip for accepting an incoming friend request"
-    },
-    "rejectFriendRequest": "拒绝好友请求",
-    "@rejectFriendRequest": {
-        "description": "The tooltip for rejecting an incoming friend request"
-    },
     "online": "在线",
     "@online": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is online"
     },
     "offline": "离线",
     "@offline": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is offline"
     },
-    "deleteContact": "删除联系人",
-    "@deleteContact": {
-        "description": "The title of the dialog for deleting a contact"
+    "removeFriend": "删除好友",
+    "@removeFriend": {
+        "description": "The button on a friend's page, and the title of its dialog"
     },
-    "deleteContactMessage": "要从联系人中删除“{name}”吗？",
-    "@deleteContactMessage": {
-        "description": "The message to confirm the deletion of a contact",
+    "removeFriendMessage": "要删除“{name}”吗？对方以后可以再次发送好友请求。",
+    "@removeFriendMessage": {
+        "description": "The message to confirm removing a friend",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -214,9 +186,9 @@
             }
         }
     },
-    "contactDeleted": "已删除联系人“{name}”",
-    "@contactDeleted": {
-        "description": "The text when a contact has been deleted",
+    "friendRemoved": "已删除“{name}”",
+    "@friendRemoved": {
+        "description": "The text when a friend has been removed",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -250,68 +222,88 @@
     "@profileAlreadyImported": {
         "description": "The error when importing a profile that bTox already has"
     },
-    "exportData": "导出数据",
+    "exportData": "备份个人资料",
     "@exportData": {
-        "description": "Settings entry that saves all accounts and messages to a file"
+        "description": "Settings entry that saves profiles and messages to a file"
     },
-    "exportDataHint": "所有账户和消息，使用密码加密",
+    "exportDataHint": "个人资料和消息，使用密码加密",
     "@exportDataHint": {
-        "description": "Explanation below the export data setting"
+        "description": "Explanation below the setting to back up profiles"
     },
-    "importData": "导入数据",
+    "importData": "导入个人资料",
     "@importData": {
-        "description": "The setting, button and dialog title for importing a bTox export or a .tox profile file"
+        "description": "The title of the dialogs for importing a bTox backup or a .tox file"
     },
-    "importDataHint": "bTox 导出文件，或来自其他客户端的 Tox 个人资料",
+    "importDataHint": "从备份，或其他应用的 .tox 文件",
     "@importDataHint": {
-        "description": "Explanation below the import data setting"
+        "description": "Explanation below the setting to restore profiles"
     },
-    "export": "导出",
+    "export": "备份",
     "@export": {
-        "description": "Button that exports data"
+        "description": "Button that makes a backup"
     },
-    "accountsRestored": "{count, plural, =0{备份中没有新账户} other{已恢复 {count} 个账户}}",
+    "accountsRestored": "{count, plural, =0{备份中没有新的个人资料} other{已恢复 {count} 个个人资料}}",
     "@accountsRestored": {
-        "description": "Shown after importing accounts from a bTox backup",
+        "description": "Shown after importing profiles from a bTox backup",
         "placeholders": {
             "count": {
                 "type": "int"
             }
         }
     },
-    "notAToxProfile": "不是 Tox 个人资料",
+    "notAToxProfile": "不是 .tox 文件或 bTox 备份",
     "@notAToxProfile": {
-        "description": "The error when the chosen file isn't a Tox profile"
+        "description": "The error when the chosen file can't be imported"
     },
-    "stayOnline": "关闭后保持在线",
+    "stayOnline": "保持在线",
     "@stayOnline": {
-        "description": "The setting to keep running in the background after closing the app"
+        "description": "The choice to keep running in the background while bTox is closed"
     },
-    "stayOnlineHint": "让所有已登录的账户保持在线",
+    "stayOnlineHint": "所有已登录的个人资料都会继续接收消息",
     "@stayOnlineHint": {
         "description": "Explains that stay online applies to every signed-in account"
     },
-    "accounts": "账户",
-    "@accounts": {
-        "description": "The menu item for signing in and managing accounts"
+    "whileClosed": "关闭时",
+    "@whileClosed": {
+        "description": "The setting for what bTox does about new messages while it is closed"
     },
-    "appSettings": "应用",
-    "@appSettings": {
-        "description": "The heading of the settings for the whole app"
-    },
-    "accountSettings": "账户：{name}",
-    "@accountSettings": {
-        "description": "The heading of the settings for one account",
+    "wakeThrough": "通过 {app} 唤醒",
+    "@wakeThrough": {
+        "description": "The choice to sleep and let the home device wake bTox through a push app, named app",
         "placeholders": {
-            "name": {
+            "app": {
                 "type": "String",
-                "example": "Alice"
+                "example": "ntfy"
             }
         }
     },
-    "autoAcceptFiles": "自动接收文件的大小上限",
+    "wakeThroughHint": "休眠，直到主设备有新消息",
+    "@wakeThroughHint": {
+        "description": "Explains that bTox sleeps until the home device of a linked account has news for it"
+    },
+    "onlyWhileOpen": "仅在打开时",
+    "@onlyWhileOpen": {
+        "description": "The choice to go offline whenever bTox is closed"
+    },
+    "onlyWhileOpenHint": "关闭后离线",
+    "@onlyWhileOpenHint": {
+        "description": "Explains that bTox goes offline when it is closed"
+    },
+    "installPushApp": "安装推送应用，例如 ntfy",
+    "@installPushApp": {
+        "description": "Shown in place of the wake choice when no push app is installed; ntfy is an app name"
+    },
+    "wakingNeedsHome": "只有在其他设备上运行的个人资料才能被唤醒",
+    "@wakingNeedsHome": {
+        "description": "Shown in place of the wake choice when some account is not linked to a home device"
+    },
+    "profiles": "个人资料",
+    "@profiles": {
+        "description": "The heading of the profiles in the menu, and the title of the page to log in to one"
+    },
+    "autoAcceptFiles": "无需询问即接收文件",
     "@autoAcceptFiles": {
-        "description": "The setting for the largest incoming file accepted without asking"
+        "description": "The setting for the largest incoming file accepted without asking, over autoAcceptUpTo or never"
     },
     "never": "从不",
     "@never": {
@@ -321,10 +313,6 @@
     "@acceptFile": {
         "description": "The button to receive an offered file"
     },
-    "declineFile": "拒绝",
-    "@declineFile": {
-        "description": "The button to refuse an offered file"
-    },
     "downloadFile": "下载",
     "@downloadFile": {
         "description": "The button to fetch a file the account's home device holds"
@@ -333,21 +321,17 @@
     "@fileCancelled": {
         "description": "A file transfer that was declined or stopped"
     },
+    "sendAgain": "重新发送",
+    "@sendAgain": {
+        "description": "Button by a file of ours that was cancelled, to send it from the start"
+    },
     "filePaused": "已暂停，等待对方重新上线",
     "@filePaused": {
         "description": "An incoming file that stopped part way, which goes on when the sender sends it again"
     },
-    "udpEnabled": "使用 UDP",
-    "@udpEnabled": {
-        "description": "The setting for Tox's UDP transport"
-    },
     "udpEnabledHint": "关闭后仅通过 TCP 中继连接",
     "@udpEnabledHint": {
         "description": "Explains turning off UDP"
-    },
-    "ipv6Enabled": "使用 IPv6",
-    "@ipv6Enabled": {
-        "description": "The setting for connecting over IPv6"
     },
     "localDiscoveryEnabled": "本地发现",
     "@localDiscoveryEnabled": {
@@ -403,7 +387,7 @@
     "@attachCamera": {
         "description": "Button to take a photo to send"
     },
-    "attachGallery": "相册",
+    "attachGallery": "图片",
     "@attachGallery": {
         "description": "Button to choose images to send"
     },
@@ -415,9 +399,9 @@
     "@attachLocation": {
         "description": "Button to send the current location"
     },
-    "linkAccount": "关联账户",
-    "@linkAccount": {
-        "description": "Action to use an account that runs on another device"
+    "joinAccount": "加入账户",
+    "@joinAccount": {
+        "description": "The way to add a profile that runs on another device, and the title of its page"
     },
     "pairingLink": "配对链接",
     "@pairingLink": {
@@ -430,10 +414,6 @@
     "invalidPairingLink": "这不是配对链接",
     "@invalidPairingLink": {
         "description": "Error when the pasted text isn't a pairing link"
-    },
-    "link": "关联",
-    "@link": {
-        "description": "Button that links an account"
     },
     "linkedAccount": "已关联账户",
     "@linkedAccount": {
@@ -462,7 +442,7 @@
     },
     "linkFailed": "无法关联账户",
     "@linkFailed": {
-        "description": "Error when a linked account couldn't be added"
+        "description": "Error when an account from another device couldn't be added"
     },
     "chats": "聊天",
     "@chats": {
@@ -516,7 +496,7 @@
     "@missedCall": {
         "description": "A call that rang here and wasn't answered"
     },
-    "callWithDuration": "{call} · {duration}",
+    "callWithDuration": "{call} ({duration})",
     "@callWithDuration": {
         "description": "A call in a chat, with how long it was",
         "placeholders": {
@@ -551,10 +531,6 @@
     "answerCall": "接听",
     "@answerCall": {
         "description": "The button that answers a call"
-    },
-    "declineCall": "拒绝",
-    "@declineCall": {
-        "description": "The button that declines a call"
     },
     "hangUp": "挂断",
     "@hangUp": {
@@ -602,7 +578,7 @@
     },
     "relayBotNames": "来自中继机器人的名称",
     "@relayBotNames": {
-        "description": "The action, and its page, that shows the names a bot relays from another chat in a group chat"
+        "description": "In a group's details, and its page: shows the names that a bot relays from another chat"
     },
     "stopRelayBotNames": "不再显示来自中继机器人的名称",
     "@stopRelayBotNames": {
@@ -620,13 +596,25 @@
     "@callsNotAvailable": {
         "description": "Shown on the Calls tab of a linked account while its home device is offline, or doesn't connect calls to its devices"
     },
-    "notImplemented": "暂不可用",
-    "@notImplemented": {
-        "description": "Shown for a menu item that doesn't work yet"
-    },
     "openLinkFailed": "没有应用可以打开此链接",
     "@openLinkFailed": {
         "description": "Shown when tapping a link in a message opens nothing"
+    },
+    "openFileFailed": "没有应用可以打开此文件",
+    "@openFileFailed": {
+        "description": "Shown when tapping a file in a chat opens nothing"
+    },
+    "typing": "正在输入…",
+    "@typing": {
+        "description": "Under the name of a friend who is typing"
+    },
+    "typingIndicators": "输入状态提示",
+    "@typingIndicators": {
+        "description": "Setting that shows friends typing, and shows them when you type"
+    },
+    "typingIndicatorsHint": "你能看到好友正在输入，他们也能看到你正在输入",
+    "@typingIndicatorsHint": {
+        "description": "Under the typing indicators setting"
     },
     "reply": "回复",
     "@reply": {
@@ -638,11 +626,11 @@
     },
     "chatDetails": "聊天详情",
     "@chatDetails": {
-        "description": "The tooltip of a chat's title, which opens who the chat is with"
+        "description": "The tooltip of the button in a chat that opens who the chat is with"
     },
     "chatMembers": "{count, plural, other{{count} 位成员}}",
     "@chatMembers": {
-        "description": "The heading of the people in a group or conference, counting yourself",
+        "description": "How many people are in a group or conference, counting yourself",
         "placeholders": {
             "count": {
                 "type": "int"
@@ -784,6 +772,7 @@
         "description": "On a message's details, when ours was sent"
     },
     "messageSending": "正在发送",
+    "messageNotSent": "未发送",
     "@messageSending": {
         "description": "On a message's details, in place of messageSent while ours waits to go"
     },
@@ -879,27 +868,17 @@
     "@draftLabel": {
         "description": "Before what is being written in a chat, as the chat list shows it"
     },
-    "messageV3": "TRIfA 消息 ID",
-    "@messageV3": {
-        "description": "Setting to read the ID TRIfA adds to its messages"
+    "hideAfterZero": "隐藏零字节之后的内容",
+    "@hideAfterZero": {
+        "description": "Setting to show a friend's message only up to its first zero byte"
     },
-    "messageV3Hint": "隐藏 TRIfA 添加到消息中的 ID，并且它重发的消息只显示一次",
-    "@messageV3Hint": {
-        "description": "What reading TRIfA's message IDs does"
-    },
-    "titleWithAccount": "bTox（{name}）",
-    "@titleWithAccount": {
-        "description": "The title of the chat list, with the account it shows",
-        "placeholders": {
-            "name": {
-                "type": "String",
-                "example": "Alice"
-            }
-        }
+    "hideAfterZeroHint": "将消息的其余部分显示为 \"\\0[12 bytes]\"",
+    "@hideAfterZeroHint": {
+        "description": "What hiding the data after a message's first zero byte does"
     },
     "deleteChatToo": "同时永久删除与对方的消息和文件",
     "@deleteChatToo": {
-        "description": "Option when deleting a contact to delete the chat with them too"
+        "description": "Option when removing a friend to delete the chat with them too"
     },
     "profileDeleteFailed": "无法删除个人资料“{name}”",
     "@profileDeleteFailed": {
@@ -957,11 +936,11 @@
     "@merge": {
         "description": "Button that merges the chats"
     },
-    "exported": "数据已导出",
+    "exported": "备份已保存",
     "@exported": {
         "description": "Shown when the backup was saved"
     },
-    "exportFailed": "无法导出数据",
+    "exportFailed": "无法创建备份",
     "@exportFailed": {
         "description": "Error when the backup couldn't be made or saved"
     },
@@ -983,15 +962,11 @@
     },
     "ownToxIdError": "这是你自己的 Tox ID",
     "@ownToxIdError": {
-        "description": "Error when adding your own Tox ID as a contact"
-    },
-    "addContactFailed": "无法添加联系人",
-    "@addContactFailed": {
-        "description": "Error when a contact couldn't be saved"
+        "description": "Error when adding your own Tox ID as a friend"
     },
     "chatClosed": "你无法再向此聊天发送消息",
     "@chatClosed": {
-        "description": "Shown in place of the message input for a deleted contact or a group left"
+        "description": "Shown in place of the message input for a removed friend or a group left"
     },
     "friendRequest": "好友请求",
     "@friendRequest": {
@@ -1022,13 +997,13 @@
             }
         }
     },
-    "joinInvite": "加入",
-    "@joinInvite": {
-        "description": "The button that joins the chat of an invite"
+    "join": "加入",
+    "@join": {
+        "description": "The button that joins a group, or an account of another device"
     },
-    "declineInvite": "拒绝",
-    "@declineInvite": {
-        "description": "The button that declines an invite to a chat"
+    "decline": "拒绝",
+    "@decline": {
+        "description": "The button that declines a call, a file, a friend request or an invite"
     },
     "joiningInvite": "正在加入…",
     "@joiningInvite": {
@@ -1054,7 +1029,7 @@
     "@retryInvite": {
         "description": "The button that tries joining the chat of an invite again"
     },
-    "chatInAccount": "{chat} · {account}",
+    "chatInAccount": "{chat} ({account})",
     "@chatInAccount": {
         "description": "Title of a chat's notification while several accounts are signed in: the chat, then the account it's in",
         "placeholders": {
@@ -1074,8 +1049,182 @@
     "@noChats": {
         "description": "Shown on the Chats tab when there are no chats"
     },
-    "noChatsHint": "点击 + 按钮添加联系人，开始聊天",
+    "noChatsHint": "通过 Tox ID 添加好友，或分享你自己的",
     "@noChatsHint": {
         "description": "How to start a first chat, under noChats"
-    }
+    },
+    "messagePrivately": "私信",
+    "@messagePrivately": {
+        "description": "Menu item by a group member to write to them alone"
+    },
+    "privately": "私下",
+    "@privately": {
+        "description": "After a group member's name, over a message they sent to you alone"
+    },
+    "privatelyTo": "私下发给 {name}",
+    "@privatelyTo": {
+        "description": "Over a message of yours to one group member alone, and over the input while writing one",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "messageEveryone": "发给所有人",
+    "@messageEveryone": {
+        "description": "Tooltip of the button that ends writing to one group member alone"
+    },
+    "privateRecipientLeft": "{name} 已离开群组，因此没有发送任何内容",
+    "@privateRecipientLeft": {
+        "description": "When a message to one group member alone can't go, as they left",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "startGroup": "创建群组",
+    "@startGroup": {
+        "description": "The heading of what starts a new group or conference"
+    },
+    "joinGroup": "加入公开群组",
+    "@joinGroup": {
+        "description": "The heading of what joins a public group by its chat ID"
+    },
+    "privateGroup": "私密群组",
+    "@privateGroup": {
+        "description": "A group only those invited can join"
+    },
+    "publicGroup": "公开群组",
+    "@publicGroup": {
+        "description": "A group anyone with its chat ID can join"
+    },
+    "conference": "会议",
+    "@conference": {
+        "description": "The older kind of Tox group chat"
+    },
+    "groupName": "名称",
+    "@groupName": {
+        "description": "Label of a new group's name field"
+    },
+    "groupNameEmpty": "群组需要一个名称",
+    "@groupNameEmpty": {
+        "description": "Under an empty group name field"
+    },
+    "groupNameTooLong": "名称太长",
+    "@groupNameTooLong": {
+        "description": "Under a group name longer than Tox takes"
+    },
+    "chatId": "聊天 ID",
+    "@chatId": {
+        "description": "Label of the field for a public group's chat ID"
+    },
+    "chatIdInvalid": "聊天 ID 是 64 位十六进制数字",
+    "@chatIdInvalid": {
+        "description": "Under a chat ID field holding something else"
+    },
+    "groupPassword": "密码",
+    "@groupPassword": {
+        "description": "Label of the field for a group's password"
+    },
+    "groupPasswordTooLong": "密码太长",
+    "@groupPasswordTooLong": {
+        "description": "Under a group password longer than Tox takes"
+    },
+    "inviteFriends": "邀请好友",
+    "@inviteFriends": {
+        "description": "In a group's details, and the title of the list of friends to invite"
+    },
+    "noFriendsOnline": "没有在线的好友",
+    "@noFriendsOnline": {
+        "description": "In the list of friends to invite to a group, when none are online"
+    },
+    "invitedFriend": "已邀请 {name}",
+    "@invitedFriend": {
+        "description": "After inviting a friend to a group",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "leaveChat": "退出聊天",
+    "leaveChatMessage": "要退出“{name}”吗？你将不再收到其中的消息。",
+    "leave": "退出",
+    "chatLeft": "已退出“{name}”",
+    "memberJoined": "{name} 加入了聊天",
+    "memberLeft": "{name} 离开了聊天",
+    "memberRenamed": "{old} 现在叫 {name}",
+    "topicSet": "{name} 将话题改为“{topic}”",
+    "topicSetBySomeone": "话题现在是“{topic}”",
+    "titleSet": "{name} 将聊天重命名为“{title}”",
+    "titleSetBySomeone": "聊天现在叫“{title}”",
+    "memberKicked": "{name} 移除了 {member}",
+    "memberKickedBySomeone": "{member} 已被移除",
+    "memberRole": "{name} 将 {member} 设为{role, select, founder{创建者} moderator{管理员} observer{观察者} other{成员}}",
+    "memberRoleBySomeone": "{member} 现在是{role, select, founder{创建者} moderator{管理员} observer{观察者} other{成员}}",
+    "membersJoined": "{people, select, one{{names} 加入了聊天} other{{names} 加入了聊天}}",
+    "membersLeft": "{people, select, one{{names} 离开了聊天} other{{names} 离开了聊天}}",
+    "namesTwo": "{first}和{second}",
+    "namesThree": "{first}、{second}和{third}",
+    "namesMore": "{first}、{second}和另外 {count} 人",
+    "groupTopic": "话题",
+    "topicTooLong": "话题太长",
+    "groupSettings": "群组设置",
+    "privateGroupHint": "只有你邀请的好友才能加入",
+    "publicGroupHint": "任何有聊天 ID 的人都能加入",
+    "topicLock": "锁定话题",
+    "topicLockHint": "只有管理员能更改",
+    "whoCanSpeak": "谁可以发消息",
+    "voiceEveryone": "除观察者外的所有人",
+    "voiceModerators": "管理员和你",
+    "voiceFounder": "仅你",
+    "peerLimit": "成员上限",
+    "peerLimitInvalid": "请输入 1 到 {max} 之间的数字",
+    "groupPasswordOn": "加入时需要",
+    "groupPasswordOff": "无",
+    "groupPasswordEmptyForNone": "留空表示不设密码",
+    "makeModerator": "设为管理员",
+    "makeUser": "设为普通成员",
+    "makeObserver": "设为观察者（只能阅读）",
+    "removeMember": "移出群组",
+    "removeMemberMessage": "要将“{name}”移出群组吗？",
+    "remove": "移除",
+    "chatIdCopied": "已复制聊天 ID",
+    "autoAcceptUpTo": "不超过 {size}",
+    "accountDevices": "设备",
+    "thisDevice": "本设备",
+    "homeDevice": "主设备",
+    "lastOnline": "上次在线 {time}",
+    "deviceOnHost": "{host} 上的 {app}",
+    "me": "我",
+    "addProfile": "添加个人资料",
+    "createNewProfile": "新建个人资料",
+    "importFileOrBackup": "导入 .tox 文件或备份",
+    "joinAccountHint": "从其他设备同步聊天",
+    "loggedOut": "已退出登录",
+    "avatarChange": "更换图片",
+    "toxIdHint": "好友用它来添加你。可以放心分享。",
+    "addFriendOrGroup": "添加好友或群组",
+    "addFriend": "添加好友",
+    "theirToxId": "对方的 Tox ID",
+    "sendFriendRequest": "发送好友请求",
+    "orGiveThemYours": "或把你的给对方",
+    "acceptRequest": "接受",
+    "start": "创建",
+    "conferenceHint": "适用于应用不支持群组的好友",
+    "notifications": "通知",
+    "files": "文件",
+    "backup": "备份",
+    "restoreProfiles": "恢复个人资料",
+    "chatsFor": "{name} 的聊天",
+    "networkFor": "{name} 的网络",
+    "proxyRejected": "无法使用代理 {proxy}",
+    "proxyUnreachable": "无法连接代理 {proxy}",
+    "onlineOf": "在线：{online}/{count}",
+    "sayHello": "向 {name} 打个招呼吧",
+    "noMessages": "还没有消息",
+    "withVideo": "使用视频",
+    "seeAll": "查看全部 {count} 位",
+    "profileTextFieldNick": "名字"
 }

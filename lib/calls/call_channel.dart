@@ -20,7 +20,7 @@ const _callsTopic = 'calls';
 
 String _videoTopic(VideoView view) => 'video-${view.name}';
 
-/// This isolate's calls, for the UI, which may run in another isolate.
+/// Expose calls in this isolate to the UI (which may run in another isolate).
 final class CallHost {
   static final instance = CallHost._();
 
@@ -86,8 +86,8 @@ final class CallHost {
     switch (message) {
       case ['call', int profile, String friend, bool video]:
         of(profile)?.call(PublicKey.fromJson(friend), video: video);
-      case ['answer', int profile]:
-        of(profile)?.answer();
+      case ['answer', int profile, bool? video]:
+        of(profile)?.answer(video: video);
       case ['hangUp', int profile]:
         of(profile)?.hangUp();
       case ['mute', int profile, bool muted]:
@@ -138,7 +138,8 @@ abstract final class CallCommands {
     required bool video,
   }) => _send(['call', profile.value, friend.toJson(), video]);
 
-  static void answer(Id<Profiles> profile) => _send(['answer', profile.value]);
+  static void answer(Id<Profiles> profile, {bool? video}) =>
+      _send(['answer', profile.value, video]);
 
   static void hangUp(Id<Profiles> profile) => _send(['hangUp', profile.value]);
 

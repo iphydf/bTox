@@ -6,7 +6,8 @@ void main() {
   testWidgets(
     'a swipe up from the bottom, as for going home, scrolls nothing',
     (tester) async {
-      // Where Android's gesture navigation takes swipes, in physical pixels.
+      // Region where Android gesture navigation intercepts swipes (in physical
+      // pixels).
       tester.view.systemGestureInsets = const FakeViewPadding(bottom: 90);
       addTearDown(tester.view.resetSystemGestureInsets);
       var tapped = 0;
@@ -47,7 +48,8 @@ void main() {
   testWidgets('a swipe in from a side, as for going back, moves no page', (
     tester,
   ) async {
-    // Where Android's back gesture takes swipes, in physical pixels.
+    // Regions where the Android back gesture intercepts swipes (in physical
+    // pixels).
     tester.view.systemGestureInsets = const FakeViewPadding(
       left: 60,
       right: 60,

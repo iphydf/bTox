@@ -6,6 +6,7 @@ import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/pages/user_profile_page.dart';
+import 'package:btox/providers/connection_status.dart';
 import 'package:btox/providers/database.dart';
 import 'package:btox/widgets/avatar.dart';
 import 'package:btox/widgets/circle_identicon.dart';
@@ -47,7 +48,10 @@ void main() {
     await tester.pumpWidget(
       testApp(
         UserProfilePage(profileId: profileId),
-        overrides: [databaseProvider.overrideWith((ref) => db)],
+        overrides: [
+          databaseProvider.overrideWith((ref) => db),
+          connectionStatusesProvider.overrideWithValue(null),
+        ],
       ),
     );
     await settle(tester);
@@ -66,7 +70,7 @@ void main() {
     await show(tester);
     expect(find.byType(CircleIdenticon), findsOneWidget);
 
-    await tester.tap(find.text('Choose picture'));
+    await tester.tap(find.text('Add a picture'));
     await settle(tester, until: () => _picture.evaluate().isNotEmpty);
     final blob = (await tester.runAsync(avatar))!;
     expect(
@@ -89,13 +93,28 @@ void main() {
     FilePicker.platform = FakeFilePicker(Uint8List.fromList([1, 2, 3]));
     await show(tester);
 
-    await tester.tap(find.text('Choose picture'));
+    await tester.tap(find.text('Add a picture'));
     await settle(
       tester,
       until: () =>
           find.text("This picture can't be used").evaluate().isNotEmpty,
     );
     expect(await tester.runAsync(avatar), isNull);
+    await done(tester);
+  });
+
+  testWidgets('logs out after asking', (tester) async {
+    await tester.runAsync(() => db.signIn(profileId));
+    Future<bool> signedIn() async =>
+        (await db.watchProfile(profileId).first).signedIn;
+    await show(tester);
+    await tester.ensureVisible(find.text('Log out'));
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(signedIn), isTrue);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Log out'));
+    await settle(tester, until: () async => !await signedIn());
     await done(tester);
   });
 

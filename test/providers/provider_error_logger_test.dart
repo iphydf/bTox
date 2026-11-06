@@ -1,7 +1,7 @@
 import 'dart:io';
 
+import 'package:btox/logger.dart';
 import 'package:btox/providers/provider_error_logger.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 
@@ -10,9 +10,9 @@ void main() {
 
   setUp(() {
     logged = [];
-    final print = debugPrint;
-    debugPrint = (message, {wrapWidth}) => logged.add(message ?? '');
-    addTearDown(() => debugPrint = print);
+    final output = logOutput;
+    logOutput = (line, _) => logged.add(line);
+    addTearDown(() => logOutput = output);
   });
 
   ProviderContainer container() {

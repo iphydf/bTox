@@ -8,7 +8,7 @@ const _magic = 0x716f6966; // "qoif"
 // Magic, width, height, channels and colour space.
 const qoiHeaderSize = 14;
 const _end = [0, 0, 0, 0, 0, 0, 0, 1];
-// The longest run.
+// Maximum run length.
 const _maxRun = 62;
 
 const _opRgb = 0xfe;
@@ -20,7 +20,7 @@ const _opRun = 3;
 
 typedef QoiPixels = ({int width, int height, Uint8List rgba});
 
-/// The most bytes a QOI picture of [maxQoiPixels] can take.
+/// Maximum size in bytes of a QOI image with [maxQoiPixels] pixels.
 final maxQoiBytes = qoiHeaderSize + maxQoiPixels * 5 + _end.length;
 
 /// The size in the QOI header [bytes] start with. Throws a [FormatException]
@@ -55,10 +55,10 @@ QoiPixels decodeQoi(Uint8List bytes, {int? fit}) {
   final end = bytes.length - _end.length;
   for (final (i, byte) in _end.indexed) {
     if (bytes[end + i] != byte) {
-      throw const FormatException('A QOI picture without its end');
+      throw const FormatException('Missing QOI end marker');
     }
   }
-  // Each side first, so the product can't overflow.
+  // Check width and height first so the product cannot overflow.
   if (width > maxQoiPixels ||
       height > maxQoiPixels ||
       width * height > maxQoiPixels) {
@@ -66,14 +66,14 @@ QoiPixels decodeQoi(Uint8List bytes, {int? fit}) {
   }
   final pixels = width * height;
   if (pixels > (end - qoiHeaderSize) * _maxRun) {
-    throw const FormatException('More pixels than the QOI data holds');
+    throw const FormatException('Too many pixels for QOI data length');
   }
 
   final scale = fit == null ? 1 : min(1, fit / max(width, height));
-  // At least a pixel, for thin pictures.
+  // Ensure at least 1 pixel for thin images.
   final outWidth = max(1, (width * scale).round());
   final outHeight = max(1, (height * scale).round());
-  // Each source column or row's output one, or -1.
+  // Output index for each source column or row (-1 if skipped).
   Int32List picks(int from, int to) {
     final picked = Int32List(from)..fillRange(0, from, -1);
     for (var i = 0; i < to; i++) {
@@ -85,14 +85,14 @@ QoiPixels decodeQoi(Uint8List bytes, {int? fit}) {
   final columns = picks(width, outWidth);
   final rows = picks(height, outHeight);
   final rgba = Uint8List(outWidth * outHeight * 4);
-  // Pixels seen, by hash.
+  // Previously seen pixels indexed by hash.
   final index = Uint8List(64 * 4);
   var (r, g, b, a) = (0, 0, 0, 255);
   var at = qoiHeaderSize;
   var run = 0;
   void need(int count) {
     if (at + count > end) {
-      throw const FormatException('The QOI data ends before its pixels do');
+      throw const FormatException('Unexpected end of QOI pixel data');
     }
   }
 
@@ -154,7 +154,7 @@ QoiPixels decodeQoi(Uint8List bytes, {int? fit}) {
     }
   }
   if (run > 0 || at != end) {
-    throw const FormatException('More QOI data than its pixels');
+    throw const FormatException('Trailing bytes after QOI pixel data');
   }
   return (width: outWidth, height: outHeight, rgba: rgba);
 }
@@ -170,7 +170,7 @@ Uint8List encodeQoi(Uint8List rgba, int width, int height) {
   for (var i = 3; i < rgba.length && !alpha; i += 4) {
     alpha = rgba[i] != 0xff;
   }
-  // At worst, each pixel takes an RGBA chunk.
+  // Every pixel requires at most a full RGBA chunk.
   final out = Uint8List(qoiHeaderSize + pixels * 5 + _end.length);
   ByteData.sublistView(out)
     ..setUint32(0, _magic)
@@ -178,7 +178,7 @@ Uint8List encodeQoi(Uint8List rgba, int width, int height) {
     ..setUint32(8, height)
     ..setUint8(12, alpha ? 4 : 3);
   var at = qoiHeaderSize;
-  // Pixels seen, by hash, as 0xRRGGBBAA.
+  // Previously seen pixels indexed by hash (packed as 0xRRGGBBAA).
   final index = Uint32List(64);
   var (pr, pg, pb, pa) = (0, 0, 0, 255);
   var run = 0;
@@ -198,7 +198,7 @@ Uint8List encodeQoi(Uint8List rgba, int width, int height) {
       run = 0;
     }
     if (same) {
-      // A run's pixels are indexed too.
+      // Record run pixels in the index as well.
       index[hash] = packed;
       continue;
     }
@@ -242,6 +242,6 @@ Uint8List encodeQoi(Uint8List rgba, int width, int height) {
     (pr, pg, pb, pa) = (r, g, b, a);
   }
   out.setAll(at, _end);
-  // A copy, dropping the worst case's room.
+  // Return a copy without the unused worst-case buffer space.
   return out.sublist(0, at + _end.length);
 }

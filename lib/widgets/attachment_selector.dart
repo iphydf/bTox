@@ -15,7 +15,7 @@ import 'package:image_picker/image_picker.dart';
 const _logger = Logger(['AttachmentSelector']);
 
 final class AttachmentSelector extends HookConsumerWidget {
-  // Pictures and files too, besides a location.
+  // Whether to include pictures and files alongside location.
   final bool files;
   // Camera and gallery pictures as QOI.
   final bool picturesAsQoi;
@@ -78,7 +78,8 @@ final class AttachmentSelector extends HookConsumerWidget {
       }
     }
 
-    // Picking or copying can fail, as with the camera refused or no room.
+    // Picking or copying can fail (e.g. if camera access is denied or storage
+    // is full).
     Future<void> attach(
       Future<List<XFile>?> Function() pick, {
       bool pictures = false,
@@ -90,9 +91,11 @@ final class AttachmentSelector extends HookConsumerWidget {
           return;
         }
         final directory = await ref.read(attachmentsDirectoryProvider.future);
-        final copy = pictures && picturesAsQoi
-            ? savePictureAsQoi
-            : saveAttachment;
+        final copy = switch ((pictures, picturesAsQoi)) {
+          (true, true) => savePictureAsQoi,
+          (true, false) => savePicture,
+          (false, _) => saveAttachment,
+        };
         final copied = <FileContent>[];
         try {
           for (final file in picked) {
@@ -125,6 +128,18 @@ final class AttachmentSelector extends HookConsumerWidget {
         children: [
           TableRow(
             children: [
+              if (files && filesSupported)
+                AttachmentButton(
+                  icon: Icons.file_copy,
+                  text: l10n.attachFile,
+                  onPressed: pick,
+                ),
+              if (files && filesSupported)
+                AttachmentButton(
+                  icon: Icons.photo,
+                  text: l10n.attachGallery,
+                  onPressed: () => pick(FileType.image),
+                ),
               if (files && filesSupported && AnyPlatform.instance.isMobile)
                 AttachmentButton(
                   icon: Icons.camera_alt,
@@ -138,18 +153,6 @@ final class AttachmentSelector extends HookConsumerWidget {
                     },
                     pictures: true,
                   ),
-                ),
-              if (files && filesSupported)
-                AttachmentButton(
-                  icon: Icons.photo,
-                  text: l10n.attachGallery,
-                  onPressed: () => pick(FileType.image),
-                ),
-              if (files && filesSupported)
-                AttachmentButton(
-                  icon: Icons.file_copy,
-                  text: l10n.attachFile,
-                  onPressed: pick,
                 ),
               AttachmentButton(
                 icon: Icons.location_on,

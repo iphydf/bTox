@@ -58,7 +58,7 @@ void main() {
 
   final chat = ChatRef(profile.id, GraphId.friend(profile.publicKey, contact));
 
-  // [shown]: the chat's account is the one the app shows.
+  // Set [shown] to make the chat account the active profile.
   List<Override> overrides(
     List<ChatEntry> entries, {
     bool shown = true,
@@ -298,9 +298,8 @@ void main() {
       matchesGoldenFile('goldens/chat_page/message_context_menu.png'),
     );
 
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Not available yet'), findsOneWidget);
+    // Delete isn't offered until it works.
+    expect(find.text('Delete'), findsNothing);
   });
 
   testWidgets('selected messages are copied in order, and back unselects', (
@@ -542,51 +541,54 @@ void main() {
     await tester.runAsync(db.close);
   });
 
-  testWidgets('a swipe in from the edge, as for going back, keeps the chat '
-      'where it was', (tester) async {
-    // Where Android's gesture navigation takes swipes, in physical pixels.
-    tester.view.systemGestureInsets = const FakeViewPadding(
-      left: 60,
-      right: 60,
-    );
-    addTearDown(tester.view.resetSystemGestureInsets);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ...overrides([
-            for (var i = 0; i < 40; i++)
-              ChatEntry(
-                event: EventId(Uint8List(32)..[0] = i),
-                mine: i.isEven,
-                timestamp: DateTime(2025, 1, 1, 0, i),
-                content: TextContent(text: 'Message $i'),
-              ),
-          ]),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          builder: leaveSystemSwipes,
-          home: ChatPage(chat: chat),
+  testWidgets(
+    'a swipe in from the edge, as for going back, keeps the chat where it was',
+    (tester) async {
+      // System gesture edge zones in physical pixels (where Android intercepts
+      // back swipes).
+      tester.view.systemGestureInsets = const FakeViewPadding(
+        left: 60,
+        right: 60,
+      );
+      addTearDown(tester.view.resetSystemGestureInsets);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...overrides([
+              for (var i = 0; i < 40; i++)
+                ChatEntry(
+                  event: EventId(Uint8List(32)..[0] = i),
+                  mine: i.isEven,
+                  timestamp: DateTime(2025, 1, 1, 0, i),
+                  content: TextContent(text: 'Message $i'),
+                ),
+            ]),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            builder: leaveSystemSwipes,
+            home: ChatPage(chat: chat),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final list = find.byKey(const Key('messages'));
-    final position = tester
-        .state<ScrollableState>(
-          find.descendant(of: list, matching: find.byType(Scrollable)),
-        )
-        .position;
+      );
+      await tester.pumpAndSettle();
+      final list = find.byKey(const Key('messages'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)),
+          )
+          .position;
 
-    final edge = tester.getRect(list).centerRight - const Offset(2, 0);
-    await tester.dragFrom(edge, const Offset(-200, 40));
-    await tester.pumpAndSettle();
-    expect(position.pixels, 0);
+      final edge = tester.getRect(list).centerRight - const Offset(2, 0);
+      await tester.dragFrom(edge, const Offset(-200, 40));
+      await tester.pumpAndSettle();
+      expect(position.pixels, 0);
 
-    await tester.dragFrom(edge, const Offset(0, 300));
-    await tester.pumpAndSettle();
-    expect(position.pixels, greaterThan(0));
-  });
+      await tester.dragFrom(edge, const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(position.pixels, greaterThan(0));
+    },
+  );
 
   testWidgets("a chat opened before the database switches to the chat's "
       'account', (tester) async {
@@ -631,7 +633,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('messageField')), 'draft');
 
-    // A notification for the open chat leaves it as it is.
+    // A notification for the open chat does not replace the route.
     final route = ModalRoute.of(tester.element(find.byType(ChatPage)));
     ChatPage.open(navigator.currentState!, chat);
     await tester.pumpAndSettle();
@@ -644,53 +646,54 @@ void main() {
     expect(find.text('draft'), findsOneWidget);
   });
 
-  testWidgets('what is sent goes in all its parts, also when the chat '
-      'closes meanwhile', (tester) async {
-    final db = Database(NativeDatabase.memory());
-    final opened = Completer<Database>();
-    final navigator = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ...overrides([]),
-          databaseProvider.overrideWith((ref) => opened.future),
-          mapTileProvider.overrideWith((ref, _) => FakeTileProvider()),
-        ],
-        child: MaterialApp(
-          navigatorKey: navigator,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const Scaffold(),
+  testWidgets(
+    'what is sent goes in all its parts, also when the chat closes meanwhile',
+    (tester) async {
+      final db = Database(NativeDatabase.memory());
+      final opened = Completer<Database>();
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...overrides([]),
+            databaseProvider.overrideWith((ref) => opened.future),
+            mapTileProvider.overrideWith((ref, _) => FakeTileProvider()),
+          ],
+          child: MaterialApp(
+            navigatorKey: navigator,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: const Scaffold(),
+          ),
         ),
-      ),
-    );
-    ChatPage.open(navigator.currentState!, chat);
-    await tester.pumpAndSettle();
-    const location = LocationContent(latitude: 52.37, longitude: 4.89);
-    ProviderScope.containerOf(tester.element(find.byType(ChatPage)))
-        .read(chatDraftProvider(chat))
-        .attachments
-        .value = [
-      location,
-    ];
-    await tester.enterText(find.byKey(const Key('messageField')), 'here');
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send));
-    navigator.currentState!.pop();
-    await tester.pumpAndSettle();
+      );
+      ChatPage.open(navigator.currentState!, chat);
+      await tester.pumpAndSettle();
+      const location = LocationContent(latitude: 52.37, longitude: 4.89);
+      ProviderScope.containerOf(
+        tester.element(find.byType(ChatPage)),
+      ).read(chatDraftProvider(chat)).attachments.value = [
+        location,
+      ];
+      await tester.enterText(find.byKey(const Key('messageField')), 'here');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send));
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
 
-    opened.complete(db);
-    await tester.runAsync(
-      () => Future.delayed(const Duration(milliseconds: 50)),
-    );
-    final sends = await tester.runAsync(() => db.select(db.intents).get());
-    expect(
-      [for (final s in sends!) _sent(s)],
-      [messageTextOf(location), 'here'],
-    );
+      opened.complete(db);
+      await tester.runAsync(
+        () => Future.delayed(const Duration(milliseconds: 50)),
+      );
+      final sends = await tester.runAsync(() => db.select(db.intents).get());
+      expect(
+        [for (final s in sends!) _sent(s)],
+        [messageTextOf(location), 'here'],
+      );
 
-    await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(db.close);
-  });
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    },
+  );
 
   ChatEntry message(int i) => ChatEntry(
     event: EventId(Uint8List(32)..[0] = i),
@@ -701,30 +704,35 @@ void main() {
   Future<void> show(WidgetTester tester, List<ChatEntry> entries) => tester
       .pumpWidget(testApp(ChatPage(chat: chat), overrides: overrides(entries)));
 
-  testWidgets('reading further up keeps its place as new messages come, '
-      'which wait below', (tester) async {
-    final entries = [for (var i = 0; i < 50; i++) message(i)];
-    await show(tester, entries);
-    await tester.pumpAndSettle();
-    await tester.drag(find.byKey(const Key('messages')), const Offset(0, 1000));
-    await tester.pumpAndSettle();
-    final shown = [
-      for (var i = 0; i < 50; i++)
-        if (findMessage('message $i').evaluate().isNotEmpty) i,
-    ];
-    final reading = findMessage('message ${shown[shown.length ~/ 2]}');
-    final place = tester.getRect(reading);
+  testWidgets(
+    'reading further up keeps its place as new messages come, which wait below',
+    (tester) async {
+      final entries = [for (var i = 0; i < 50; i++) message(i)];
+      await show(tester, entries);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('messages')),
+        const Offset(0, 1000),
+      );
+      await tester.pumpAndSettle();
+      final shown = [
+        for (var i = 0; i < 50; i++)
+          if (findMessage('message $i').evaluate().isNotEmpty) i,
+      ];
+      final reading = findMessage('message ${shown[shown.length ~/ 2]}');
+      final place = tester.getRect(reading);
 
-    await show(tester, [...entries, message(50), message(51)]);
-    await tester.pump();
-    expect(tester.getRect(reading), place);
-    expect(find.text('2'), findsOneWidget);
+      await show(tester, [...entries, message(50), message(51)]);
+      await tester.pump();
+      expect(tester.getRect(reading), place);
+      expect(find.text('2'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Newest messages'));
-    await tester.pumpAndSettle();
-    expect(findMessage('message 51'), findsOneWidget);
-    expect(find.byTooltip('Newest messages'), findsNothing);
-  });
+      await tester.tap(find.byTooltip('Newest messages'));
+      await tester.pumpAndSettle();
+      expect(findMessage('message 51'), findsOneWidget);
+      expect(find.byTooltip('Newest messages'), findsNothing);
+    },
+  );
 
   testWidgets('what is sent while reading further up shows at the bottom', (
     tester,
@@ -829,7 +837,7 @@ void main() {
     for (final text in [
       'Missed voice call',
       'Missed video call',
-      'Outgoing video call · 1:02:31',
+      'Outgoing video call (1:02:31)',
       'Incoming voice call',
       'Voice call',
     ]) {

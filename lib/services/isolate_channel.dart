@@ -6,12 +6,12 @@ import 'package:btox/logger.dart';
 
 const _logger = Logger(['IsolateChannel']);
 
-// How long between asks of a publisher that hasn't answered.
+// Interval between subscribe retries when a publisher does not respond.
 const _subscribeRetry = Duration(milliseconds: 500);
 
-/// Registered as [portName], sends what it publishes under each topic to the
-/// isolates whose [watchPublisher] subscribed to it, until they exit or
-/// unsubscribe. Other messages to its port go to [onMessage].
+/// Publish topic messages under [portName] to any isolate subscribed via
+/// [watchPublisher] until that isolate exits or unsubscribes. Other messages
+/// sent to this port are forwarded to [onMessage].
 final class Publisher {
   final String portName;
   final Object? Function(String topic) _current;
@@ -19,11 +19,12 @@ final class Publisher {
   final void Function(Object? message)? _onMessage;
   final _port = ReceivePort('publisher');
   final _topics = <String, Set<SendPort>>{};
-  // The subscribers of each isolate, by its control port: an isolate's exit
-  // is told once, so all of them go then.
+  // Map each isolate control port to its subscriber ports. Because exit
+  // notifications fire once per isolate, we remove all subscribers together.
   final _isolates = <SendPort, Set<SendPort>>{};
 
-  /// What a topic has now is [current]'s, which a new subscriber gets first.
+  /// Create a publisher. New subscribers first receive the current topic value
+  /// from [current].
   Publisher(
     this.portName, {
     required Object? Function(String topic) current,
@@ -83,8 +84,8 @@ final class Publisher {
     }
   }
 
-  /// Sends each of [topic]'s subscribers a [message] of its own, as one with
-  /// transferable data can go to only one.
+  /// Send a separate [message] to each subscriber of [topic] because
+  /// transferable data can only be sent once.
   void publish(String topic, Object? Function() message) {
     for (final subscriber in _topics[topic] ?? const <SendPort>{}) {
       subscriber.send([topic, message()]);
@@ -97,11 +98,11 @@ final class Publisher {
   }
 }
 
-/// What the [Publisher] registered as [portName], which another isolate may
-/// run, publishes as [topic], each read by [parse]. Null while no publisher
-/// runs. [whenMissing] is called while none answers for [missingAfter], as
-/// when the service stopped just as this subscriber started. With [leave],
-/// it unsubscribes when no longer listened to, else when its isolate exits.
+/// Subscribe to [topic] on the [Publisher] registered as [portName] (possibly
+/// in another isolate) and decode each message with [parse]. Emits null when no
+/// publisher is running. Invokes [whenMissing] whenever no publisher responds
+/// for [missingAfter] (e.g. if the service stopped during startup). If [leave]
+/// is true, unsubscribe on cancel; otherwise unsubscribe on isolate exit.
 Stream<T?> watchPublisher<T>(
   String portName,
   String topic,
@@ -116,8 +117,8 @@ Stream<T?> watchPublisher<T>(
   Timer? retry;
   var unanswered = Duration.zero;
 
-  // Resends until the publisher answers: after it exits, the name server may
-  // still hold its dead port until a new publisher replaces it.
+  // Retry until the publisher responds. After a publisher exits, the name
+  // server may still list the stale port until a replacement registers.
   void subscribe() {
     retry?.cancel();
     if (unanswered >= missingAfter) {

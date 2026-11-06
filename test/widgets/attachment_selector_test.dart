@@ -94,7 +94,7 @@ void main() {
     await tester.tap(settings);
     expect(location.opened, ['location', 'app']);
 
-    // Android asks again next time.
+    // Android will prompt again next time.
     location.answer = LocationPermission.denied;
     await share();
     expect(find.text('bTox needs permission to use your location'), findsOne);
@@ -114,7 +114,7 @@ void main() {
     location.enabled = false;
     await share();
     expect(find.text('Turn on location to share where you are'), findsOne);
-    // Turned on elsewhere, as from the quick settings.
+    // Enable location outside the app (e.g. from quick settings).
     location.enabled = true;
     await share();
     expect(selected, hasLength(2));

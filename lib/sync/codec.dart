@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 
-import 'package:btox/packets/messagepack.dart';
+import 'package:toxcore/messagepack.dart';
 
-/// The most milliseconds from the epoch a time may be, either way: as far as
-/// dates go.
+/// The maximum millisecond offset from the epoch in either direction that a
+/// date supports.
 const maxTime = 8640000000000000;
 
-/// [ms] as a time, which throws a [FormatException] where no date is.
+/// Return [ms] if it is a valid date timestamp; otherwise throw a
+/// [FormatException].
 int checkTime(int ms) => ms >= -maxTime && ms <= maxTime
     ? ms
     : throw const FormatException('Time out of range');
@@ -147,13 +148,13 @@ final class Fields {
     return readVariant(_unpacker, known, unknown);
   }
 
-  /// The next value, as it's encoded.
+  /// Read the next value as raw encoded bytes.
   Uint8List raw() {
     _next();
     return _unpacker.takeValue();
   }
 
-  /// Reads a struct of fields, and skips the ones this version doesn't know.
+  /// Read a struct of fields and skip any extra fields unknown to this version.
   T fields<T>(T Function(Fields) read) {
     final fields = array();
     final value = read(fields);
@@ -161,7 +162,7 @@ final class Fields {
     return value;
   }
 
-  /// Reads a tuple, which has exactly the items [read] reads.
+  /// Read a tuple containing exactly the items consumed by [read].
   T tuple<T>(T Function(Fields) read) {
     final items = array();
     final value = read(items);
@@ -192,7 +193,7 @@ final class Fields {
     }
   }
 
-  /// For tuples and variants, which never gain fields.
+  /// Require no unread fields (for tuples and variants that never add fields).
   void exact() {
     if (_left != 0) {
       throw const FormatException('Unexpected fields');
@@ -200,9 +201,9 @@ final class Fields {
   }
 }
 
-/// An enum value: a bare tag, or `[tag, payload]`. [known] reads a
-/// payload from the [Fields] it's given, or returns null for a tag it doesn't
-/// know, whose payload is then skipped for [unknown].
+/// Decode an enum value from a bare tag or `[tag, payload]`. [known] reads the
+/// payload from [Fields] or returns null for an unknown tag. We skip the
+/// payload for unknown tags and call [unknown].
 T readVariant<T>(
   Unpacker unpacker,
   T? Function(int tag, Fields payload) known,
@@ -224,9 +225,9 @@ T readVariant<T>(
   return value;
 }
 
-/// A `#[tox(lenient)]` enum value: `[kind, [fields]]`. [known] reads the
-/// fields of a kind it knows. A kind whose fields don't decode is [unknown],
-/// as one it doesn't know.
+/// Decode a `#[tox(lenient)]` enum value from `[kind, [fields]]`. [known] reads
+/// the fields for a supported kind. If the kind is unknown or decoding fails,
+/// we call [unknown].
 T readLenient<T>(
   Unpacker unpacker,
   T? Function(int kind, Fields fields) known,
@@ -248,8 +249,9 @@ T readLenient<T>(
   }
 }, unknown);
 
-/// A value with the bytes it was read from, which it's written as, so what
-/// this version doesn't know of it is kept. Equal by value.
+/// A decoded value paired with its original encoded bytes. Writing the original
+/// bytes preserves fields unknown to this version. Equality compares only the
+/// decoded value.
 final class Kept<T> {
   final T value;
   final Uint8List? bytes;
@@ -268,8 +270,9 @@ final class Kept<T> {
   String toString() => 'Kept($value)';
 }
 
-/// [edited], the encoding of a struct, with the fields of [old], an encoding
-/// of it by a version that knows more of them, after its own.
+/// Return the encoded struct [edited] with any extra trailing fields from [old]
+/// appended. This preserves fields written by newer versions when updating a
+/// struct.
 Uint8List carry(Uint8List old, Uint8List edited) {
   final (oldFields, newFields) = (Unpacker(old), Unpacker(edited));
   final (had, has) = (
@@ -291,7 +294,7 @@ Uint8List carry(Uint8List old, Uint8List edited) {
   return packer.takeBytes();
 }
 
-/// Decodes a whole value from [bytes], with nothing after it.
+/// Decode a single value from [bytes] and reject trailing bytes.
 T decodeExact<T>(Uint8List bytes, T Function(Unpacker) read) {
   final unpacker = Unpacker(bytes);
   final T value;

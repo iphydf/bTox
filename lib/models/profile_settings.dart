@@ -36,7 +36,11 @@ abstract class ProfileSettings with _$ProfileSettings {
     required String nickname,
     required String statusMessage,
     @Default(NetworkSettings()) NetworkSettings network,
-    @Default([]) List<String> messageFormatsOff,
+    // Friend chats where bytes after a null byte are hidden and shown as a byte
+    // count.
+    @Default([]) List<String> hiddenAfterZero,
+    // Send typing indicators and display incoming ones.
+    @Default(true) bool typingIndicators,
     // The image is in `avatars`.
     BlobId? avatar,
   }) = _ProfileSettings;

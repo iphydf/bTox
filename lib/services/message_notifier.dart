@@ -1,12 +1,12 @@
 import 'dart:typed_data';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:btox/calls/android_calls.dart';
 import 'package:btox/calls/call_channel.dart';
 import 'package:btox/calls/calls.dart';
-import 'package:btox/l10n/generated/app_localizations.dart';
+import 'package:btox/l10n/system_l10n.dart';
 import 'package:btox/logger.dart';
 import 'package:btox/models/chat_log.dart';
+import 'package:btox/models/chat_texts.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
@@ -25,12 +25,12 @@ const _settings = InitializationSettings(
   android: AndroidInitializationSettings('ic_bg_service_small'),
 );
 
-// Keeps them apart from the background service notification.
+// Separate these notifications from the background service notification.
 const _tag = 'message';
 const _requestTag = 'request';
 const _inviteTag = 'invite';
 
-// Explicit groups, so Android doesn't bundle messages with the service
+// Use explicit groups so Android does not bundle messages with the service
 // notification under a summary that only opens the app.
 const _messageGroup = 'messages';
 const _serviceGroup = 'service';
@@ -40,13 +40,13 @@ int _idOfKey(CryptoBytes key) =>
 
 (int, String) _idOf(ChatRef chat) => (_idOfKey(chat.graph), _tag);
 
-/// Only the Tox owner has one (on Android).
+/// Only the Tox owner provides a notifier (on Android).
 @Riverpod(keepAlive: true, name: 'messageNotifierProvider')
 MessageNotifier? messageNotifier(Ref ref) => null;
 
 final class MessageNotifier {
-  // Adds to a chat's notification, naming its account if given. An untitled
-  // one is from someone without a name.
+  // Append to a chat notification and include the account name if given. A null
+  // title means the sender has no name.
   final Future<void> Function(
     ChatRef chat,
     String? title,
@@ -56,7 +56,8 @@ final class MessageNotifier {
   _show;
   final Future<void> Function(ChatRef chat) _cancel;
   ChatRef? _openChat;
-  // One at a time, as each adds to what the one before showed.
+  // Run updates sequentially because each notification appends to the previous
+  // notification.
   var _updates = Future<void>.value();
 
   /// With several, notifications say which account they're for.
@@ -81,11 +82,13 @@ final class MessageNotifier {
   )?
   _invite;
   final Future<void> Function(EventId id)? _uninvite;
+  final Future<void> Function(PublicKey from)? _unrequest;
 
   MessageNotifier(
     this._show,
     this._cancel, {
     this.request,
+    Future<void> Function(PublicKey from)? unrequest,
     this.calls,
     Future<void> Function(
       Id<Profiles> profile,
@@ -97,7 +100,8 @@ final class MessageNotifier {
     invite,
     Future<void> Function(EventId id)? uninvite,
   }) : _invite = invite,
-       _uninvite = uninvite;
+       _uninvite = uninvite,
+       _unrequest = unrequest;
 
   static Future<MessageNotifier> android() async {
     final plugin = FlutterLocalNotificationsPlugin();
@@ -105,12 +109,7 @@ final class MessageNotifier {
       settings: _settings,
       onDidReceiveBackgroundNotificationResponse: declineFromNotification,
     );
-    final l10n = lookupAppLocalizations(
-      basicLocaleListResolution(
-        PlatformDispatcher.instance.locales,
-        AppLocalizations.supportedLocales,
-      ),
-    );
+    final l10n = systemL10n();
     final android = plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -135,7 +134,8 @@ final class MessageNotifier {
       (chat, title, messages, account) async {
         final (id, tag) = _idOf(chat);
         final name = title ?? l10n.defaultContactName;
-        // Unless it was dismissed, it lists the messages before these.
+        // Returns earlier messages unless the notification was already
+        // dismissed.
         final shown = await android.getActiveNotificationMessagingStyle(
           id: id,
           tag: tag,
@@ -176,6 +176,7 @@ final class MessageNotifier {
         notificationDetails: alert(_requestTag, account: account),
         payload: '${profile.value}',
       ),
+      unrequest: (from) => plugin.cancel(id: _idOfKey(from), tag: _requestTag),
       invite: (profile, id, invite, from, account) => plugin.show(
         id: _idOfKey(id),
         title: l10n.inviteNotification,
@@ -231,6 +232,13 @@ final class MessageNotifier {
     }
   }
 
+  /// Called once the friend request is answered.
+  void unrequested(PublicKey from) {
+    if (_unrequest case final cancel?) {
+      _update(() => cancel(from));
+    }
+  }
+
   void _update(Future<void> Function() update) {
     _updates = _updates
         .then((_) => update())
@@ -238,12 +246,12 @@ final class MessageNotifier {
   }
 }
 
-// flutter_background_service's defaults for its own notification.
+// Default notification channel and ID for flutter_background_service.
 const _serviceChannel = 'FOREGROUND_DEFAULT';
 const _serviceNotificationId = 112233;
 
-/// Replaces the background service's notification, which can't list lines.
-/// Without a title, Android shows the app name in its place.
+/// Replace the background service notification because it cannot list lines.
+/// Without a title, Android displays the app name instead.
 Future<void> showServiceNotification(String summary, List<String> lines) =>
     FlutterLocalNotificationsPlugin().show(
       id: _serviceNotificationId,

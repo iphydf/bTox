@@ -1,7 +1,6 @@
 import 'package:btox/db/database.dart';
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/logger.dart';
-import 'package:btox/models/crypto.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/pages/link_account_page.dart';
 import 'package:btox/providers/tox.dart';
@@ -25,27 +24,12 @@ final class CreateProfilePage extends HookConsumerWidget {
       text: 'Producing works of art in Kannywood',
     );
     final creating = useState(false);
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.newProfile),
-        actions: [
-          IconButton(
-            tooltip: AppLocalizations.of(context)!.linkAccount,
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const LinkAccountPage()),
-            ),
-            icon: const Icon(Icons.link),
-          ),
-          IconButton(
-            tooltip: AppLocalizations.of(context)!.importData,
-            onPressed: () => importProfileFile(context, ref),
-            icon: const Icon(Icons.file_open),
-          ),
-        ],
-      ),
-      // The keyboard, a small screen or large text may not leave it room.
+      appBar: AppBar(title: Text(l10n.newProfile)),
+      // Allow scrolling when the keyboard, screen size, or large text leaves
+      // too little room.
       body: SingleChildScrollView(
         child: Column(
           children: [
@@ -57,24 +41,32 @@ final class CreateProfilePage extends HookConsumerWidget {
                 height: 200,
               ),
             ),
-            NicknameField(controller: nicknameController),
-            const Padding(padding: EdgeInsets.all(8)),
-            StatusMessageField(controller: statusMessageController),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                spacing: 16,
+                children: [
+                  NicknameField(controller: nicknameController),
+                  StatusMessageField(controller: statusMessageController),
+                ],
+              ),
+            ),
             const Padding(padding: EdgeInsets.all(8)),
             FilledButton(
               key: const Key('createProfileButton'),
               onPressed: creating.value
                   ? null
                   : () async {
-                      // A second tap can come before the button is disabled.
+                      // Guard against a second tap before the button is
+                      // disabled.
                       if (creating.value) {
                         return;
                       }
                       creating.value = true;
                       _logger.d('Creating new profile');
                       final created = await ref.write(context, (db) async {
-                        final (secretKey, publicKey) = await ref.read(
-                          newKeyPairProvider.future,
+                        final (secretKey, publicKey, nospam) = await ref.read(
+                          newIdentityProvider.future,
                         );
                         await db.transaction(() async {
                           final id = await db.addProfile(
@@ -85,7 +77,7 @@ final class CreateProfilePage extends HookConsumerWidget {
                               ),
                               secretKey: secretKey,
                               publicKey: publicKey,
-                              nospam: ToxAddressNospam(0),
+                              nospam: nospam,
                             ),
                           );
                           await db.signIn(id);
@@ -101,8 +93,25 @@ final class CreateProfilePage extends HookConsumerWidget {
                         Navigator.popUntil(context, (route) => route.isFirst);
                       }
                     },
-              child: Text(AppLocalizations.of(context)!.create),
+              child: Text(l10n.create),
             ),
+            // On first start, we don't have a menu with these options yet.
+            if (!Navigator.canPop(context)) ...[
+              const Padding(padding: EdgeInsets.all(8)),
+              TextButton(
+                onPressed: () => importProfileFile(context, ref),
+                child: Text(l10n.importFileOrBackup),
+              ),
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LinkAccountPage(),
+                  ),
+                ),
+                child: Text(l10n.joinAccount),
+              ),
+            ],
           ],
         ),
       ),

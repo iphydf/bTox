@@ -1,24 +1,25 @@
 import 'dart:typed_data';
 
-import 'package:btox/api/toxcore/tox_av.dart';
 import 'package:btox/calls/call_protocol.dart';
 import 'package:btox/calls/toxav_protocol.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/sync/fact.dart';
 import 'package:btox/sync/session_message.dart';
 import 'package:clock/clock.dart';
+import 'package:toxcore/tox.dart';
+import 'package:toxcore/tox_av.dart';
 
 const _connectTimeout = Duration(seconds: 30);
 
-/// The calls of a linked account. Its home device takes the friends' calls,
-/// and says which ring as facts. When this device answers or places one, the
-/// home device connects it with a toxav call of its own, which carries the
+/// Call protocol for a linked account. The home device handles calls from
+/// friends and publishes ringing state as facts. When this device places or
+/// answers a call, the home device opens a separate toxav call to relay the
 /// friend's audio and video.
 final class RelayProtocol implements CallProtocol {
-  final int? Function() _homeNumber;
+  final FriendNumber? Function() _homeNumber;
   final void Function(SessionMessage message) _toHome;
   late final ToxavProtocol _home;
-  // The friend whose call goes through the home device's call, if any.
+  // The friend with a call currently relayed through the home device (if any).
   PublicKey? _friend;
   // With video or not, once this device asked to be connected.
   bool? _connecting;
@@ -28,7 +29,7 @@ final class RelayProtocol implements CallProtocol {
 
   RelayProtocol(
     ToxAv av, {
-    required int? Function() homeNumber,
+    required FriendNumber? Function() homeNumber,
     required void Function(SessionMessage message) toHome,
   }) : _homeNumber = homeNumber,
        _toHome = toHome {
@@ -39,8 +40,8 @@ final class RelayProtocol implements CallProtocol {
     );
   }
 
-  /// Live facts from the home device: with [all], every one there is, as
-  /// none when it went offline.
+  /// Apply live facts from the home device. When [all] is true, replace all
+  /// prior facts with this snapshot (empty when offline).
   void facts(List<Fact> facts, {required bool all}) {
     final states = {
       if (!all) ..._states,
@@ -61,16 +62,16 @@ final class RelayProtocol implements CallProtocol {
           now is! RingingCall &&
           friend == _friend &&
           _connecting == null) {
-        // It stopped ringing before this device answered: the friend gave
-        // up, or another device answered.
+        // The call stopped ringing before this device answered (either the
+        // friend hung up or another device answered).
         _end();
         _signals.add(CallSignal.finished(friend));
       } else if (friend == _friend &&
           _connecting != null &&
           was != null &&
           (now == null || now is NoCall)) {
-        // The friend's call ended at the home device, or it went offline,
-        // while it was to connect this one.
+        // The call ended on the home device (or the home device went offline)
+        // while waiting to connect this device.
         _home.hangUp(friend);
         _end();
         _signals.add(CallSignal.finished(friend));
@@ -96,15 +97,14 @@ final class RelayProtocol implements CallProtocol {
     _signals.clear();
     if ((_friend, _connectBy) case (final friend?, final by?)
         when clock.now().isAfter(by)) {
-      // Another device answered first, or the home device couldn't connect
-      // it.
+      // Either another device answered first or the home device could not
+      // connect the call.
       hangUp(friend);
       signals.add(CallSignal.finished(friend));
     }
     for (final signal in _home.poll()) {
       switch (signal) {
-        // The home device calls this one once the friend's call is
-        // connected.
+        // The home device calls this device after connecting to the friend.
         case CallRinging(:final friend):
           if (_connecting case final video?) {
             _connectBy = null;

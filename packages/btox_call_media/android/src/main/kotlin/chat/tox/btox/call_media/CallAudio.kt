@@ -37,7 +37,7 @@ internal class CallAudio(
     context: Context,
     sampleRate: Int,
     private val frameSamples: Int,
-    // Where the call goes without a headset: the loudspeaker for video.
+    // Whether to use the loudspeaker without a headset (for video).
     private val speaker: Boolean,
     private val onFrame: (ByteArray) -> Unit,
     private val onRoutes: (Route, Set<Route>) -> Unit,
@@ -120,19 +120,21 @@ internal class CallAudio(
     @Volatile private var running = false
     private var reader: Thread? = null
 
-    // The route asked for, until a headset connects.
+    private val handler = Handler(Looper.getMainLooper())
+
+    // The requested route (cleared when a headset connects).
     private var chosen: Route? = null
     private val devices =
         object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-                // As phones do, a headset connecting takes the call.
+                // Switch to a headset when it connects (like a normal phone).
                 if (added.any { routeOf(it.type) in HEADSETS }) {
                     chosen = null
                 }
-                route()
+                update()
             }
 
-            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = route()
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = update()
         }
 
     fun choose(route: Route) {
@@ -171,7 +173,7 @@ internal class CallAudio(
             AutomaticGainControl.create(session)?.let { effects.add(it) }
         }
         effects.forEach { it.enabled = true }
-        audio.registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
+        audio.registerAudioDeviceCallback(devices, handler)
         route()
         record.startRecording()
         track.play()
@@ -201,17 +203,20 @@ internal class CallAudio(
                 .also { it.start() }
     }
 
-    /** Plays as much of [pcm] as there's room for, as a call can't wait. */
+    /**
+     * Play as much of [pcm] as fits without blocking because calls cannot wait.
+     */
     fun play(pcm: ByteBuffer) {
         track.write(pcm, pcm.remaining(), AudioTrack.WRITE_NON_BLOCKING)
     }
 
     fun stop() {
         audio.unregisterAudioDeviceCallback(devices)
+        handler.removeCallbacksAndMessages(null)
         ringback.release()
         running = false
         reader?.join()
-        // Each whether or not it started, so the rest is released too.
+        // Skip stop() on unstarted streams so we still release the rest.
         if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
             record.stop()
         }
@@ -230,6 +235,18 @@ internal class CallAudio(
         audio.abandonAudioFocusRequest(focus)
         audio.mode = AudioManager.MODE_NORMAL
         proximity?.let { if (it.isHeld) it.release() }
+    }
+
+    /**
+     * Route the call again. If we can't use all connected devices yet, retry
+     * after [retry] milliseconds, and wait twice as long each time after that.
+     */
+    private fun update(retry: Long = FIRST_RETRY_MS) {
+        // Check this first. A device can become available at any time.
+        if (!settled()) {
+            handler.postDelayed({ update(2 * retry) }, retry)
+        }
+        route()
     }
 
     private fun route() {
@@ -256,21 +273,28 @@ internal class CallAudio(
     }
 
     /**
-     * Before Android 12, only the earpiece and the loudspeaker: a wired headset
-     * takes the place of the earpiece by itself.
+     * Return available audio routes. Before Android 12, we only report earpiece
+     * and loudspeaker because a wired headset replaces the earpiece
+     * automatically.
      */
     private fun available(): Map<Route, AudioDeviceInfo?> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audio.availableCommunicationDevices
-                .mapNotNull { device -> routeOf(device.type)?.let { it to device } }
-                .distinctBy { it.first }
-                .toMap()
+            routes(audio.availableCommunicationDevices)
         } else {
             mapOf(Route.EARPIECE to null, Route.SPEAKER to null)
         }
 
+    /**
+     * Return true if we can use all connected devices. Android can tell us about
+     * a device before that.
+     */
+    private fun settled(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            available().keys == routes(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()).keys
+
     private companion object {
         const val RINGBACK_VOLUME = 80
+        const val FIRST_RETRY_MS = 50L
         val HEADSETS = setOf(Route.WIRED, Route.BLUETOOTH)
 
         fun routeOf(type: Int): Route? =
@@ -279,11 +303,16 @@ internal class CallAudio(
                 AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> Route.SPEAKER
                 AudioDeviceInfo.TYPE_WIRED_HEADSET,
                 AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                AudioDeviceInfo.TYPE_USB_HEADSET -> Route.WIRED
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE -> Route.WIRED
                 AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
                 AudioDeviceInfo.TYPE_BLE_HEADSET,
                 AudioDeviceInfo.TYPE_HEARING_AID -> Route.BLUETOOTH
                 else -> null
             }
+
+        /** Get the routes of [devices] and the first device for each route. */
+        fun routes(devices: List<AudioDeviceInfo>): Map<Route, AudioDeviceInfo> =
+            devices.mapNotNull { device -> routeOf(device.type)?.let { it to device } }.distinctBy { it.first }.toMap()
     }
 }

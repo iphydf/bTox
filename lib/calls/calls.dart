@@ -16,13 +16,14 @@ const _logger = Logger(['Calls']);
 
 const ringFor = Duration(minutes: 1);
 
-/// When both ends place a call at once, how long the one that places it
-/// again waits for what's left of the first to arrive, and how long the
-/// other waits for it.
+/// Delays used when both sides call simultaneously. The retrying side waits
+/// `glareDelay` for the rest of the first call to arrive. The other side waits
+/// `glareWait` for the retry.
 const glareDelay = Duration(seconds: 2);
 const glareWait = Duration(seconds: 8);
 
-/// Where the UI may not show: ringing over the lock screen, and missed calls.
+/// Delivers call notifications when the UI may be hidden (lock-screen ringing
+/// and missed calls).
 abstract interface class CallNotifier {
   void ring(CallInfo call);
 
@@ -32,7 +33,7 @@ abstract interface class CallNotifier {
   void missed(CallInfo call);
 }
 
-/// One at a time, recorded in the friends' chats.
+/// Supports one call at a time and records calls in friend chats.
 final class Calls {
   final Id<Profiles> _profile;
   final PublicKey _self;
@@ -49,15 +50,15 @@ final class Calls {
   final void Function(VideoView view, I420Frame frame) _showVideo;
 
   CallInfo? _call;
-  // The call's Call event, once recorded.
+  // The Call event for the current call once recorded.
   Future<NewEvent?>? _started;
   Timer? _poll;
   Timer? _unanswered;
-  // Whether the call was placed at both ends at once, and while it's placed
-  // again.
+  // Whether both sides called simultaneously and the timer waiting for the
+  // retry.
   var _glared = false;
   Timer? _glare;
-  // With it, a call ringing here shows.
+  // Whether the UI can display a ringing call.
   var _shown = false;
   var _disposed = false;
 
@@ -96,7 +97,7 @@ final class Calls {
     try {
       hangUp('bTox stopped');
     } on StateError catch (e) {
-      // Tox was killed first, which ended the call with it.
+      // Tox shut down first and already ended the call.
       _logger.d('Hanging up: $e');
     }
   }
@@ -104,7 +105,7 @@ final class Calls {
   void call(PublicKey friend, {bool video = false}) {
     if (_call case CallInfo(phase: CallPhase.ringing, friend: final ringing)
         when ringing == friend) {
-      answer();
+      answer(video: video);
       return;
     }
     if (_call != null || _busyElsewhere()) {
@@ -119,9 +120,10 @@ final class Calls {
     _unanswered = Timer(ringFor, () => hangUp('not answered'));
   }
 
-  void answer() {
+  /// If [video] is null, turn the camera on for video calls.
+  void answer({bool? video}) {
     if (_call case final call? when call.phase == CallPhase.ringing) {
-      final withVideo = call.video && _video != null;
+      final withVideo = (video ?? call.video) && _video != null;
       _protocol.answer(call.friend, video: withVideo);
       final answered = call.copyWith(camera: withVideo);
       _set(answered);
@@ -138,7 +140,7 @@ final class Calls {
   /// Also declines it while it rings.
   void hangUp([String why = 'hung up here']) {
     if (_call case final call?) {
-      // Ended here, also where the friend can't be told.
+      // Always end the call locally even if we cannot notify the friend.
       try {
         _protocol.hangUp(call.friend);
       } finally {
@@ -147,7 +149,7 @@ final class Calls {
     }
   }
 
-  /// Only ours: toxav's mute would stop the friend's audio too.
+  /// Mute only local audio because toxav mute stops incoming audio too.
   void setMuted({required bool muted}) {
     if (_call case final call?) {
       _set(call.copyWith(muted: muted));
@@ -183,8 +185,8 @@ final class Calls {
     }
   }
 
-  /// A call ringing here rings from its notification, unless the UI shows
-  /// it: then the notification would cover it.
+  /// Incoming calls ring via a notification unless the UI is visible, because
+  /// the notification would otherwise cover the UI.
   void setShown({required bool shown}) {
     _shown = shown;
     if (_call case final call? when call.phase == CallPhase.ringing) {
@@ -192,7 +194,7 @@ final class Calls {
     }
   }
 
-  /// Toxcore drops a friend's call when they go offline.
+  /// End the call because toxcore drops calls when a friend goes offline.
   void friendOffline(PublicKey friend) {
     if (_call case final call? when call.friend == friend) {
       _end(call, 'the friend went offline');
@@ -204,7 +206,7 @@ final class Calls {
       if (_disposed) {
         return;
       }
-      // Whatever a friend sends, calls go on being polled.
+      // Always schedule the next poll even if handling a friend event throws.
       try {
         _handle(_protocol.poll());
       } on Object catch (e, stackTrace) {
@@ -231,8 +233,8 @@ final class Calls {
             when !_glared &&
                 call?.friend == friend &&
                 call?.phase == CallPhase.calling:
-          // Toxav fails a call both ends placed at once, at both ends: the
-          // one with the higher key places it again, the other answers.
+          // If both sides call simultaneously, toxav fails both attempts. The
+          // peer with the higher key retries and the other peer answers.
           _glared = true;
           final again = _self.compareTo(friend) > 0;
           _glare = Timer(again ? glareDelay : glareWait, () {
@@ -240,7 +242,7 @@ final class Calls {
             if (_call case final call?
                 when call.friend == friend && call.phase == CallPhase.calling) {
               if (!again || !_protocol.call(friend, video: call.camera)) {
-                _end(call, 'placed at both ends at once');
+                _end(call, 'simultaneous outgoing call from both ends');
               }
             }
           });
@@ -248,10 +250,10 @@ final class Calls {
             when call == null && !_busyElsewhere():
           _ring(_begin(friend, CallPhase.ringing, video: video));
         case CallRinging() when _protocol.ringsElsewhere:
-          // Another device may answer it.
+          // Leave the call for another device to answer.
           break;
         case CallRinging(:final friend, :final video):
-          // One call at a time, across profiles: another is declined, and
+          // We allow only one call across profiles. Decline this call as
           // missed.
           _logger.i('Declined a call from $friend while busy');
           _protocol.hangUp(friend);
@@ -317,8 +319,8 @@ final class Calls {
   }
 
   void _ring(CallInfo call) {
-    // Where nothing else tells of it, as on a desktop, it rings here also
-    // while bTox isn't in front.
+    // When no external notifier is available (such as on desktop), play the
+    // ringtone directly even while bTox is in the background.
     final notifier = _notifier;
     final here = _shown || notifier == null;
     _logger.unawaited('ring', _audio.setRinging(on: here));
@@ -344,20 +346,22 @@ final class Calls {
 
   void _connect(CallInfo call) {
     _stopRinging(call);
-    // Our camera may have changed while it rang.
+    // The local camera setting may have changed while ringing.
     if (call.camera != call.video) {
       _protocol.setVideo(call.friend, on: call.camera);
     }
     _set(call.copyWith(phase: CallPhase.active, connectedAt: clock.now()));
   }
 
-  /// When the call is placed or answered, in the UI: Android only lets an
-  /// app start using the microphone while it's in the foreground.
+  /// Start call media when placing or answering from the UI. Android only
+  /// allows apps to start capturing from the microphone while in the
+  /// foreground.
   Future<void> _start(CallInfo call, {bool ringBack = false}) async {
     try {
       await _startAudio(call);
     } on Exception catch (e) {
-      // No microphone, or one another app holds: no call without it.
+      // Abort the call if no microphone is available or another app is using
+      // it.
       _endWithout(call, 'the audio could not start: $e');
       return;
     }
@@ -405,7 +409,7 @@ final class Calls {
         onStopped: () => setCamera(on: false),
       );
     } on Exception catch (e) {
-      // No camera, or no permission for it.
+      // The camera is unavailable or permission was denied.
       _logger.w('Starting the camera: $e');
       setCamera(on: false);
     }

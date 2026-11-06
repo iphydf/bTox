@@ -10,8 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Asks how long to mute [chat] for, and in a group whether messages naming
-/// the account still notify, then mutes it.
+/// Prompt for a mute duration for [chat] and mute it. In groups, also ask
+/// whether messages naming the account still notify.
 Future<void> muteChat(
   BuildContext context,
   WidgetRef ref,
@@ -23,24 +23,33 @@ Future<void> muteChat(
   );
   if (picked case (final duration, final mentions)) {
     if (context.mounted) {
-      await ref.write(
+      await _mute(
         context,
-        (db) => db.addIntent(
-          chat.ref.profile,
-          SettingContent(
-            scope: Scope.conversation(chat.ref.graph),
-            setting: Kept(
-              Setting.mute(
-                until: duration == null ? null : clock.now().add(duration),
-                mentions: mentions,
-              ),
-            ),
-          ),
-        ),
+        ref,
+        chat.ref,
+        until: duration == null ? null : clock.now().add(duration),
+        mentions: mentions,
       );
     }
   }
 }
+
+Future<void> _mute(
+  BuildContext context,
+  WidgetRef ref,
+  ChatRef chat, {
+  required DateTime? until,
+  required bool mentions,
+}) => ref.write(
+  context,
+  (db) => db.addIntent(
+    chat.profile,
+    SettingContent(
+      scope: Scope.conversation(chat.graph),
+      setting: Kept(Setting.mute(until: until, mentions: mentions)),
+    ),
+  ),
+);
 
 Future<void> unmuteChat(BuildContext context, WidgetRef ref, ChatRef chat) =>
     ref.write(
@@ -54,8 +63,8 @@ Future<void> unmuteChat(BuildContext context, WidgetRef ref, ChatRef chat) =>
       ),
     );
 
-/// Until when [mute] holds: the time today, the weekday and time this
-/// week, else the date and time.
+/// Format when [mute] ends: the time today, the weekday and time this week, or
+/// the date and time.
 String mutedText(BuildContext context, Mute mute) {
   final l10n = AppLocalizations.of(context)!;
   final until = mute.until;
@@ -69,6 +78,45 @@ String mutedText(BuildContext context, Mute mute) {
         ? time
         : l10n.dayAndTime(nearDayText(context, day), time),
   );
+}
+
+/// Mute settings for the details page of [chat].
+final class MuteTile extends ConsumerWidget {
+  final ChatSummary chat;
+
+  const MuteTile({super.key, required this.chat});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final mute = chat.mute;
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_off_outlined),
+          title: Text(l10n.muteChat),
+          subtitle: mute == null ? null : Text(mutedText(context, mute)),
+          value: mute != null,
+          onChanged: (on) => on
+              ? muteChat(context, ref, chat)
+              : unmuteChat(context, ref, chat.ref),
+        ),
+        if (mute != null && chat.key is! PublicKey)
+          SwitchListTile(
+            secondary: const Icon(Icons.alternate_email),
+            title: Text(l10n.notifyMentions),
+            value: mute.mentions,
+            onChanged: (mentions) => _mute(
+              context,
+              ref,
+              chat.ref,
+              until: mute.until,
+              mentions: mentions,
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 final class _MuteDialog extends HookWidget {

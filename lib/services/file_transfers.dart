@@ -2,11 +2,8 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
-import 'package:btox/api/toxcore/tox.dart';
 import 'package:btox/attachments/attachments.dart';
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/toxcore.dart'
-    show Tox_Err_File_Send_Chunk, Tox_File_Control, Tox_File_Kind;
 import 'package:btox/logger.dart';
 import 'package:btox/models/app_defaults.dart';
 import 'package:btox/models/crypto.dart';
@@ -15,18 +12,19 @@ import 'package:btox/models/persistence.dart';
 import 'package:btox/sync/event.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:toxcore/tox.dart';
 
 const _logger = Logger(['FileTransfers']);
 
-/// A friend's file, by friend number and file number.
-typedef _Key = (int, int);
+/// Key identifying a file transfer by friend number and file number.
+typedef _Key = (FriendNumber, FileNumber);
 
-/// An offered file being recorded, and how it ended meanwhile, if it did.
+/// Offered file currently being recorded (and its final state if it ended).
 final class _Arrival {
   FileState? ended;
 }
 
-/// How soon a chunk Tox had no room for is sent again.
+/// Delay before retrying a chunk when the Tox send queue is full.
 const chunkRetryDelay = Duration(milliseconds: 20);
 
 final class _Transfer {
@@ -38,16 +36,16 @@ final class _Transfer {
   Attachment? file;
   int transferred = 0;
   DateTime saved = clock.now();
-  // Chunks Tox asked for, by position and length, not yet sent.
+  // Requested chunks (position and length) not yet sent to Tox.
   final chunks = Queue<(int, int)>();
-  // Set while Tox has no room for the first of them.
+  // Timer scheduled when the Tox send queue cannot accept the next chunk.
   Timer? retry;
 
   _Transfer(this.id, this.chat, this.event, this.size, this.path);
 }
 
-/// Moves files between one profile's Tox and its attachments directory. Each
-/// starts with an event in its chat, and its end is one too.
+/// Transfer files between Tox and the attachments directory for a profile. Each
+/// transfer records start and end events in the chat.
 final class FileTransfers implements ToxFiles {
   final Database _db;
   final Tox _tox;
@@ -56,8 +54,8 @@ final class FileTransfers implements ToxFiles {
   final Future<NewEvent?> Function(GraphId graph, EventContent content) _record;
   final _incoming = <_Key, _Transfer>{};
   final _outgoing = <_Key, _Transfer>{};
-  // Offered files being recorded. A friend may offer another under the same
-  // number once one ended, which then takes its place.
+  // Offered files currently being recorded. If a transfer ends, a friend may
+  // reuse the same file number and replace the entry.
   final _arriving = <_Key, _Arrival>{};
   var _disposed = false;
 
@@ -84,13 +82,13 @@ final class FileTransfers implements ToxFiles {
   Future<void> offered(
     GraphId chat,
     String sender,
-    int friendNumber,
-    int fileNumber,
-    int kind,
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    FileKind kind,
     int size,
     String name,
   ) async {
-    if (kind != Tox_File_Kind.TOX_FILE_KIND_DATA.value || !filesSupported) {
+    if (kind != FileKind.data || !filesSupported) {
       decline(friendNumber, fileNumber);
       return;
     }
@@ -108,8 +106,8 @@ final class FileTransfers implements ToxFiles {
           :final path,
           :final transferred,
         )) {
-      // Sent again after it stopped, it goes on where it stopped, accepted
-      // if it was.
+      // Resume an interrupted transfer from where it stopped (accepting
+      // immediately if already accepted).
       transfer = _Transfer(id, chat, event, size, path);
       accept = transferred > 0 || size <= autoAcceptSize;
       await _db.setTransferState(
@@ -162,38 +160,54 @@ final class FileTransfers implements ToxFiles {
 
   FileId? _fileIdOf(_Key key) {
     try {
-      return FileId(_tox.fileGetFileId(key.$1, key.$2));
+      return _tox.fileGetFileId(key.$1, key.$2);
     } on ApiException catch (e) {
       _logger.w('No ID for file ${key.$2}: $e');
       return null;
     }
   }
 
-  void decline(int friendNumber, int fileNumber) => _control(
-    friendNumber,
-    fileNumber,
-    Tox_File_Control.TOX_FILE_CONTROL_CANCEL,
-  );
+  void decline(FriendNumber friendNumber, FileNumber fileNumber) =>
+      _control(friendNumber, fileNumber, FileControl.cancel);
 
-  /// Follows the user accepting or declining offered files.
-  void incomingChanged(List<Transfer> transfers) {
+  /// Called when the user accepts, declines or cancels files.
+  void transfersChanged(List<Transfer> transfers) {
     final states = {for (final t in transfers) t.id: t.state};
     for (final MapEntry(:key, value: transfer) in [..._incoming.entries]) {
       switch (states[transfer.id]) {
         case FileState.active when transfer.file == null:
           _accept(key);
         case FileState.cancelled:
-          _control(key.$1, key.$2, Tox_File_Control.TOX_FILE_CONTROL_CANCEL);
+          _control(key.$1, key.$2, FileControl.cancel);
           _incoming.remove(key);
           _cancel(transfer);
         default:
           break;
       }
     }
+    for (final MapEntry(:key, value: transfer) in [..._outgoing.entries]) {
+      if (states[transfer.id] == FileState.cancelled) {
+        _control(key.$1, key.$2, FileControl.cancel);
+        _outgoing.remove(key);
+        _cancel(transfer);
+      }
+    }
+    // If the sender resends a cancelled file, it arrives as a new transfer, so
+    // we can delete the partial file.
+    for (final Transfer(:incoming, :state, :path) in transfers) {
+      if (incoming && state == FileState.cancelled && attachmentExists(path)) {
+        _logger.unawaited('delete $path', deleteAttachment(path));
+      }
+    }
   }
 
   @override
-  void chunk(int friendNumber, int fileNumber, int position, Uint8List data) {
+  void chunk(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    int position,
+    Uint8List data,
+  ) {
     final key = (friendNumber, fileNumber);
     final transfer = _incoming[key];
     if (transfer == null) {
@@ -209,7 +223,12 @@ final class FileTransfers implements ToxFiles {
   }
 
   @override
-  void requested(int friendNumber, int fileNumber, int position, int length) {
+  void requested(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    int position,
+    int length,
+  ) {
     final key = (friendNumber, fileNumber);
     final transfer = _outgoing[key];
     if (transfer == null) {
@@ -226,9 +245,9 @@ final class FileTransfers implements ToxFiles {
     }
   }
 
-  /// Sends the chunks Tox asked for, in order: it asks for each only once,
-  /// ahead of time, and takes each only after the one before. One it had no
-  /// room for holds back the rest until it goes.
+  /// Send requested chunks to Tox in order. Tox requests each chunk once ahead
+  /// of time and expects them sequentially. If the send queue is full for a
+  /// chunk, later chunks wait until that chunk succeeds.
   void _sendChunks(_Key key, _Transfer transfer) {
     transfer.retry = null;
     final (friendNumber, fileNumber) = key;
@@ -239,7 +258,7 @@ final class FileTransfers implements ToxFiles {
         _tox.fileSendChunk(friendNumber, fileNumber, position, data);
         _progress(transfer, position + length);
       } on ApiException catch (e) {
-        if (e.error == Tox_Err_File_Send_Chunk.TOX_ERR_FILE_SEND_CHUNK_SENDQ) {
+        if (e.error == FileSendChunkError.sendq) {
           transfer.retry = Timer(
             chunkRetryDelay,
             () => _sendChunks(key, transfer),
@@ -259,8 +278,12 @@ final class FileTransfers implements ToxFiles {
   }
 
   @override
-  void controlled(int friendNumber, int fileNumber, Tox_File_Control control) {
-    if (control != Tox_File_Control.TOX_FILE_CONTROL_CANCEL) {
+  void controlled(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    FileControl control,
+  ) {
+    if (control != FileControl.cancel) {
       return;
     }
     final key = (friendNumber, fileNumber);
@@ -272,8 +295,8 @@ final class FileTransfers implements ToxFiles {
     }
   }
 
-  /// Sends [transfer], one of ours that started, unless it's on its way.
-  void send(Transfer transfer, int friendNumber) {
+  /// Send our started outgoing [transfer] unless it is already in progress.
+  void send(Transfer transfer, FriendNumber friendNumber) {
     final event = transfer.event;
     if (event == null ||
         transfer.incoming ||
@@ -299,10 +322,11 @@ final class FileTransfers implements ToxFiles {
     try {
       final fileNumber = _tox.fileSend(
         friendNumber,
-        Tox_File_Kind.TOX_FILE_KIND_DATA.value,
+        FileKind.data,
         transfer.size,
-        // The same each time, so the friend can go on from where it stopped.
-        event.bytes,
+        // Use the same file ID so the friend can resume an interrupted
+        // transfer.
+        FileId(event.bytes),
         utf8.encode(transfer.name),
       );
       _outgoing[(friendNumber, fileNumber)] = outgoing;
@@ -312,8 +336,9 @@ final class FileTransfers implements ToxFiles {
     }
   }
 
-  /// Toxcore drops a friend's transfers when they go offline.
-  void friendOffline(int friendNumber) {
+  /// Clean up transfers because toxcore drops them when [friendNumber]
+  /// disconnects.
+  void friendOffline(FriendNumber friendNumber) {
     for (final MapEntry(:key, value: arrival) in _arriving.entries) {
       if (key.$1 == friendNumber) {
         arrival.ended = FileState.paused;
@@ -332,7 +357,7 @@ final class FileTransfers implements ToxFiles {
   void _accept(_Key key) {
     final transfer = _incoming[key]!;
     try {
-      // What arrived before, if it stopped, stays.
+      // Preserve bytes received before the transfer stopped.
       final file = transfer.file = Attachment.resume(transfer.path);
       if (file.length case final had when had > 0 && had < transfer.size) {
         _tox.fileSeek(key.$1, key.$2, had);
@@ -340,11 +365,11 @@ final class FileTransfers implements ToxFiles {
       }
     } catch (e) {
       _logger.e('Cannot write ${transfer.path}: $e');
-      _control(key.$1, key.$2, Tox_File_Control.TOX_FILE_CONTROL_CANCEL);
+      _control(key.$1, key.$2, FileControl.cancel);
       _cancel(_incoming.remove(key)!);
       return;
     }
-    _control(key.$1, key.$2, Tox_File_Control.TOX_FILE_CONTROL_RESUME);
+    _control(key.$1, key.$2, FileControl.resume);
   }
 
   void _finish(_Transfer transfer) {
@@ -378,7 +403,11 @@ final class FileTransfers implements ToxFiles {
   void _ended(_Transfer transfer, {required bool ok}) =>
       _record(transfer.chat, FileEnded(file: transfer.event, ok: ok));
 
-  void _control(int friendNumber, int fileNumber, Tox_File_Control control) {
+  void _control(
+    FriendNumber friendNumber,
+    FileNumber fileNumber,
+    FileControl control,
+  ) {
     try {
       _tox.fileControl(friendNumber, fileNumber, control);
     } on ApiException catch (e) {

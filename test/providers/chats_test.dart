@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/toxcore.dart' show Tox_Message_Type;
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/content.dart';
 import 'package:btox/models/crypto.dart';
@@ -21,6 +20,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/misc.dart' show ProviderBase;
 import 'package:riverpod/riverpod.dart';
+import 'package:toxcore/tox.dart';
 
 void main() {
   test("a chat that's gone from the list still shows", () {
@@ -70,7 +70,7 @@ void main() {
           Received(
             sender: name,
             message: utf8.encode('hi'),
-            kind: Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+            kind: MessageType.normal,
           ),
         ),
       );
@@ -141,13 +141,13 @@ void main() {
       ))!;
       await home.record(chat, CallEnded(call: first));
       expect(await calls(1), [(true, true)]);
-      // Messages come and go without changing it.
+      // Adding a message does not change the call history.
       await home.record(
         chat,
         Received(
           sender: 'Bob',
           message: utf8.encode('hi'),
-          kind: Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+          kind: MessageType.normal,
         ),
       );
       await withClock(
@@ -207,7 +207,7 @@ void main() {
           from: from,
           sender: sender,
           message: utf8.encode(text),
-          kind: Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+          kind: MessageType.normal,
         ),
       );
     }
@@ -357,7 +357,8 @@ void main() {
       const FileProgress(state: FileState.active, transferred: 1),
     ]);
 
-    // Ours is then the home device's to send on, which it doesn't show.
+    // After the upload finishes, the home device forwards our file without
+    // reporting progress.
     await db.setTransferState(fetch, FileState.done, transferred: 3);
     await db.setTransferState(send, FileState.done, transferred: 3);
     await expectFiles([

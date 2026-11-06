@@ -17,7 +17,7 @@ namespace {
 constexpr UINT32 kWidth = 640;
 constexpr UINT32 kHeight = 480;
 constexpr LONGLONG kMaxFps = 24;
-// Media Foundation's time unit, 100 ns.
+// Media Foundation uses 100 ns time units.
 constexpr LONGLONG kSecond = 10'000'000;
 
 template <typename T> struct Ref {
@@ -39,9 +39,9 @@ struct Camera {
   std::atomic<bool> stopping{false};
   btox_video_frame_cb *on_frame;
   btox_camera_stopped_cb *on_stopped;
-  // Shut down to stop a ReadSample waiting for a frame that may never come.
-  // Its own reference, so it outlives the thread's. Set before the thread
-  // tells whether it started.
+  // Shut down to unblock ReadSample waiting for a frame that may never arrive.
+  // Owns a separate reference to outlive the local reference on the capture
+  // thread. Set before signalling whether startup succeeded.
   IMFMediaSource *source = nullptr;
 };
 
@@ -71,7 +71,8 @@ bool open_source(UINT32 index, Ref<IMFMediaSource> &source) {
   return opened;
 }
 
-// The camera's own size nearest [kWidth] by [kHeight], as NV12.
+// Pick the native camera resolution nearest [kWidth] by [kHeight] in NV12
+// format.
 bool choose_format(IMFSourceReader *reader, UINT32 &width, UINT32 &height) {
   UINT64 best = UINT64_MAX;
   for (DWORD i = 0;; ++i) {
@@ -113,7 +114,7 @@ void deliver(IMFSample *sample, UINT32 width, UINT32 height) {
   LONG pitch = static_cast<LONG>(width);
   DWORD length = 0;
   uint8_t *frame = nullptr;
-  // NV12, its chroma after its luma, rows [pitch] apart.
+  // NV12 stores chroma after luma with [pitch] bytes per row.
   const auto i420 = [&]() -> uint8_t * {
     if (pitch < static_cast<LONG>(width) ||
         static_cast<UINT64>(pitch) * height * 3 / 2 > length) {
@@ -169,7 +170,7 @@ void capture(UINT32 index, std::promise<bool> started) {
                                     nullptr, &flags, &time, sample.put())) ||
           (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_ENDOFSTREAM)) !=
               0) {
-        // Unplugged, or taken, unless stopped here.
+        // The camera was unplugged or claimed (unless we are stopping).
         if (!camera->stopping) {
           camera->on_stopped();
         }

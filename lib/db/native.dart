@@ -11,18 +11,10 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
-import 'package:sqlite3/open.dart';
 
 const _logger = Logger(['NativeDatabase']);
 
 const _hostPortName = 'btox-database';
-
-// https://drift.simonbinder.eu/platforms/encryption/#setup
-final _setupSqlCipher = Future<void>(() async {
-  await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
-  open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
-});
 
 Future<Database> constructDb(String databaseKey) async =>
     Database(await _openFile(databaseKey));
@@ -39,8 +31,6 @@ Future<QueryExecutor> _openFile(String databaseKey) async {
   await dbFolder.create(recursive: true);
   final file = File(path.join(dbFolder.path, 'bTox.sqlite'));
   _logger.d('Database file: ${file.path}');
-
-  await _setupSqlCipher;
 
   // https://drift.simonbinder.eu/platforms/encryption/#using
   return NativeDatabase(
@@ -83,9 +73,8 @@ Future<void> writeDatabaseKeyFile(String key) async {
 
 DriftIsolate? _server;
 
-/// Serves [executor] to other isolates in this process. All users, including
-/// this isolate, go through the server, so they all see each other's writes
-/// in their watched queries.
+/// Serve [executor] to other isolates in this process. All callers (including
+/// this isolate) connect through the server so watched queries see every write.
 Future<Database> hostDatabase(QueryExecutor executor) async {
   await unhostDatabase();
   final server = _server = DriftIsolate.inCurrent(

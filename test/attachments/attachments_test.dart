@@ -29,7 +29,7 @@ Uint8List _png(int side) {
     return [...u32(data.length), ...body, ...u32(crc(body))];
   }
 
-  // A filter byte, then a bit per pixel, for each row.
+  // Each row contains a filter byte followed by one bit per pixel.
   final rows = Uint8List((1 + (side + 7) ~/ 8) * side);
   return Uint8List.fromList([
     ...[0x89, ...ascii.encode('PNG'), 0x0d, 0x0a, 0x1a, 0x0a],
@@ -54,47 +54,50 @@ void main() {
     expect(utf8.encode(path.basename(odd.path)).length, 255);
   });
 
-  testWidgets('a picture with more pixels than can be shown is missing, and '
-      'sent as it is', (tester) async {
-    final directory = Directory.systemTemp.createTempSync();
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final big = File('${directory.path}/big.png')..writeAsBytesSync(_png(8193));
+  testWidgets(
+    'a picture with more pixels than can be shown is missing, and sent as it is',
+    (tester) async {
+      final directory = Directory.systemTemp.createTempSync();
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final big = File('${directory.path}/big.png')
+        ..writeAsBytesSync(_png(8193));
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Column(
-          children: [
-            // As big as a chat shows it at most.
-            ConstrainedBox(
-              constraints: BoxConstraints.loose(const Size.square(240)),
-              child: imagePreview(big.path, size: 240),
-            ),
-            Expanded(child: picture(big.path)),
-          ],
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              // Match the maximum preview size used in chat.
+              ConstrainedBox(
+                constraints: BoxConstraints.loose(const Size.square(240)),
+                child: imagePreview(big.path, size: 240),
+              ),
+              Expanded(child: picture(big.path)),
+            ],
+          ),
         ),
-      ),
-    );
-    for (
-      var i = 0;
-      i < 50 && find.byIcon(Icons.broken_image).evaluate().length < 2;
-      i++
-    ) {
-      await tester.runAsync(
-        () => Future.delayed(const Duration(milliseconds: 20)),
       );
-      await tester.pump();
-    }
-    expect(find.byIcon(Icons.broken_image), findsNWidgets(2));
-    expect(find.byType(RawImage), findsNothing);
-    // The preview keeps its shape.
-    expect(
-      tester.getSize(find.byIcon(Icons.broken_image).first),
-      const Size.square(240),
-    );
+      for (
+        var i = 0;
+        i < 50 && find.byIcon(Icons.broken_image).evaluate().length < 2;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(find.byIcon(Icons.broken_image), findsNWidgets(2));
+      expect(find.byType(RawImage), findsNothing);
+      // Verify the fallback icon keeps the 240x240 preview box size.
+      expect(
+        tester.getSize(find.byIcon(Icons.broken_image).first),
+        const Size.square(240),
+      );
 
-    final sent = await tester.runAsync(
-      () => savePictureAsQoi(directory.path, XFile(big.path)),
-    );
-    expect(sent!.name, 'big.png');
-  });
+      final sent = await tester.runAsync(
+        () => savePictureAsQoi(directory.path, XFile(big.path)),
+      );
+      expect(sent!.name, 'big.png');
+    },
+  );
 }

@@ -25,12 +25,16 @@ internal class I420(val width: Int, val height: Int, val data: ByteArray) {
     }
 }
 
-/** Upright frames as the screen turns, near [WIDTH] by [HEIGHT], at most [MAX_FPS] a second. */
+/**
+ * Capture upright frames as the screen rotates (near [WIDTH] by [HEIGHT], up to [MAX_FPS]
+ * frames per second).
+ */
 internal class Camera(
     private val context: Context,
     private val front: Boolean,
     private val onFrame: (I420) -> Unit,
-    // When it stops by itself, such as when another app takes it.
+    // Called when the camera stops unexpectedly (e.g. if another app claims
+    // it).
     private val onFailed: () -> Unit,
 ) {
     private val manager = context.getSystemService(CameraManager::class.java)
@@ -43,7 +47,8 @@ internal class Camera(
     private var sensorOrientation = 0
     private var lastFrame = 0L
     @Volatile private var stopped = false
-    // While the camera opens, its thread waits to hear how it went.
+    // True while opening the camera (the thread stays alive until the callback
+    // completes).
     @Volatile private var opening = false
 
     fun start() {
@@ -146,7 +151,7 @@ internal class Camera(
         handler.post {
             session?.close()
             device?.close()
-            // Else the camera is closed once it has opened.
+            // Otherwise we close and release the camera once opening finishes.
             if (!opening) {
                 release()
             }

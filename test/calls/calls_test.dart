@@ -2,8 +2,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' show IsolateNameServer;
 
-import 'package:btox/api/toxcore/tox_api.dart' show ApiException;
-import 'package:btox/api/toxcore/tox_av.dart';
 import 'package:btox/calls/android_calls.dart';
 import 'package:btox/calls/call_channel.dart';
 import 'package:btox/calls/call_info.dart';
@@ -13,8 +11,6 @@ import 'package:btox/calls/calls.dart';
 import 'package:btox/calls/plugin_call_media.dart';
 import 'package:btox/calls/relay_protocol.dart';
 import 'package:btox/calls/toxav_protocol.dart';
-import 'package:btox/ffi/toxcore.dart'
-    show Toxav_Call_Control, Toxav_Err_Call, Toxav_Friend_Call_State;
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
@@ -25,6 +21,8 @@ import 'package:btox/sync/session_message.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toxcore/tox.dart';
+import 'package:toxcore/tox_av.dart';
 
 import '../mocks/fake_calls.dart';
 import '../mocks/fake_tox_av.dart';
@@ -107,7 +105,7 @@ void main() {
     await withClock(Clock(() => now), () async {
       calls.call(_bob);
       expect(calls.current?.phase, CallPhase.calling);
-      // The microphone starts in the foreground, but sends nothing yet.
+      // We start the microphone in the foreground without sending audio yet.
       await _settle();
       audio.onFrame!(Int16List(callFrameSamples));
       expect(protocol.sent, isEmpty);
@@ -115,7 +113,7 @@ void main() {
       await _settle();
       expect(calls.current?.phase, CallPhase.active);
 
-      // Audio goes both ways, and muted, only the friend's.
+      // We send and play audio. When muted, we only play friend audio.
       final friendAudio = CallSignal.audio(
         _bob,
         Int16List(960),
@@ -199,31 +197,35 @@ void main() {
     expect(audio.onFrame, isNull);
   });
 
-  test('a call that rings elsewhere too shows as connected once the protocol '
-      'says it is', () async {
-    protocol.ringsElsewhere = true;
-    protocol.signals.add(CallSignal.ringing(_bob, video: false));
-    await _settle();
-    calls.answer();
-    await _settle();
-    expect(calls.current?.connectedAt, isNull);
-    audio.onFrame!(Int16List(callFrameSamples));
-    expect(protocol.sent, isEmpty);
-    protocol.signals.add(CallSignal.answered(_bob));
-    await _settle();
-    expect(calls.current?.phase, CallPhase.active);
-    expect(calls.current?.connectedAt, isNotNull);
-  });
+  test(
+    'a call that rings elsewhere too shows as connected once the protocol says it is',
+    () async {
+      protocol.ringsElsewhere = true;
+      protocol.signals.add(CallSignal.ringing(_bob, video: false));
+      await _settle();
+      calls.answer();
+      await _settle();
+      expect(calls.current?.connectedAt, isNull);
+      audio.onFrame!(Int16List(callFrameSamples));
+      expect(protocol.sent, isEmpty);
+      protocol.signals.add(CallSignal.answered(_bob));
+      await _settle();
+      expect(calls.current?.phase, CallPhase.active);
+      expect(calls.current?.connectedAt, isNotNull);
+    },
+  );
 
-  test('with nothing else to tell of a call, it rings while bTox is not in '
-      'front', () async {
-    calls.dispose();
-    calls = calling(_me, notifies: false)..setShown(shown: false);
-    protocol.signals.add(CallSignal.ringing(_bob, video: false));
-    await _settle();
+  test(
+    'with nothing else to tell of a call, it rings while bTox is not in front',
+    () async {
+      calls.dispose();
+      calls = calling(_me, notifies: false)..setShown(shown: false);
+      protocol.signals.add(CallSignal.ringing(_bob, video: false));
+      await _settle();
 
-    expect(audio.tones, ['ring']);
-  });
+      expect(audio.tones, ['ring']);
+    },
+  );
 
   test('a call ends when its microphone stops for good', () async {
     calls.call(_bob);
@@ -257,7 +259,7 @@ void main() {
   });
 
   test('a call both ends place at once connects', () async {
-    // Bob's key is higher: he calls again, and we answer.
+    // Because Bob has the higher key, he retries the call and we answer.
     calls.call(_bob);
     protocol.signals.add(CallSignal.finished(_bob, failed: true));
     await _settle();
@@ -327,7 +329,7 @@ void main() {
     video.onFrame!(frame);
     expect(protocol.videoSent, [frame]);
 
-    // Another app takes the camera.
+    // Simulate another app claiming the camera.
     video.onStopped!();
     expect(calls.current?.camera, isFalse);
     calls.hangUp();
@@ -355,62 +357,64 @@ void main() {
     },
   );
 
-  test('a video call goes on without a camera that fails, and stops the one '
-      'it started', () async {
-    video.fails = true;
-    calls.call(_bob, video: true);
-    await _settle();
-    expect(calls.current?.camera, isFalse);
-    protocol.signals.add(CallSignal.answered(_bob));
-    await _settle();
-    calls.hangUp();
+  test(
+    'a video call goes on without a camera that fails, and stops the one it started',
+    () async {
+      video.fails = true;
+      calls.call(_bob, video: true);
+      await _settle();
+      expect(calls.current?.camera, isFalse);
+      protocol.signals.add(CallSignal.answered(_bob));
+      await _settle();
+      calls.hangUp();
 
-    video.fails = false;
-    calls.call(_bob, video: true);
-    protocol.signals.add(CallSignal.answered(_bob));
-    await _settle();
-    calls.hangUp();
-    expect(video.onFrame, isNull);
-    expect(protocol.asked, [
-      'video call',
-      'no video',
-      'hang up',
-      'video call',
-      'hang up',
-    ]);
-  });
+      video.fails = false;
+      calls.call(_bob, video: true);
+      protocol.signals.add(CallSignal.answered(_bob));
+      await _settle();
+      calls.hangUp();
+      expect(video.onFrame, isNull);
+      expect(protocol.asked, [
+        'video call',
+        'no video',
+        'hang up',
+        'video call',
+        'hang up',
+      ]);
+    },
+  );
 
   test('toxav tells how calls go', () {
     final av = FakeToxAv();
     final protocol = ToxavProtocol(
       av,
-      (friend) => friend == _bob ? 3 : null,
+      (friend) => friend == _bob ? const FriendNumber(3) : null,
       (number) => number == 3 ? _bob : null,
     );
     av.events.addAll([
       const AvEvent.call(
-        friendNumber: 3,
+        friendNumber: FriendNumber(3),
         audioEnabled: true,
         videoEnabled: true,
       ),
       AvEvent.callState(
-        friendNumber: 3,
-        state: Toxav_Friend_Call_State.TOXAV_FRIEND_CALL_STATE_SENDING_A.value,
+        friendNumber: FriendNumber(3),
+        state: AvFriendCallState.sendingA,
       ),
       AvEvent.audioReceiveFrame(
-        friendNumber: 3,
+        friendNumber: FriendNumber(3),
         pcm: Int16List(4),
         sampleCount: 2,
-        channels: 2,
-        samplingRate: 48000,
+        channels: AvChannels(2),
+        samplingRate: AvSamplingRate(48000),
       ),
       AvEvent.callState(
-        friendNumber: 3,
-        state: Toxav_Friend_Call_State.TOXAV_FRIEND_CALL_STATE_FINISHED.value,
+        friendNumber: FriendNumber(3),
+        state: AvFriendCallState.finished,
       ),
-      // Not a friend's, so declined.
+      // Decline a call from an unknown friend.
       const AvEvent.call(
-        friendNumber: 9,
+        friendNumber: FriendNumber(9),
         audioEnabled: true,
         videoEnabled: false,
       ),
@@ -427,8 +431,8 @@ void main() {
     // A friend deleted mid-call has no call left to end.
     protocol.hangUp(_carol);
     expect(av.controls, [
-      (9, Toxav_Call_Control.TOXAV_CALL_CONTROL_CANCEL),
-      (3, Toxav_Call_Control.TOXAV_CALL_CONTROL_CANCEL),
+      (9, AvCallControl.cancel),
+      (3, AvCallControl.cancel),
     ]);
   });
 
@@ -436,10 +440,14 @@ void main() {
     final av = FakeToxAv();
     final toHome = <SessionMessage>[];
     const home = 7;
-    final relay = RelayProtocol(av, homeNumber: () => home, toHome: toHome.add);
+    final relay = RelayProtocol(
+      av,
+      homeNumber: () => FriendNumber(home),
+      toHome: toHome.add,
+    );
     Fact call(CallState state) => (Subject.friend(_bob), FactValue.call(state));
     AvEvent homeCalls() => const AvEvent.call(
-      friendNumber: home,
+      friendNumber: FriendNumber(home),
       audioEnabled: true,
       videoEnabled: false,
     );
@@ -454,11 +462,11 @@ void main() {
     av.events.addAll([
       homeCalls(),
       AvEvent.audioReceiveFrame(
-        friendNumber: home,
+        friendNumber: FriendNumber(home),
         pcm: Int16List(2),
         sampleCount: 2,
-        channels: 1,
-        samplingRate: 48000,
+        channels: AvChannels(1),
+        samplingRate: AvSamplingRate(48000),
       ),
     ]);
     expect(relay.poll(), [
@@ -469,7 +477,7 @@ void main() {
     relay.hangUp(_bob);
     expect(toHome.last, SessionMessage.call(_bob, const CallAction.hangUp()));
 
-    // Answered elsewhere, or given up, before it was answered here.
+    // Another device answered or the caller cancelled before we picked up.
     relay.facts([call(const CallState.ringing(video: true))], all: false);
     relay.facts([call(const CallState.none())], all: false);
     expect(relay.poll(), [
@@ -480,17 +488,14 @@ void main() {
     // A call from the home device unasked is declined.
     av.events.add(homeCalls());
     expect(relay.poll(), isEmpty);
-    expect(av.controls.last, (
-      home,
-      Toxav_Call_Control.TOXAV_CALL_CONTROL_CANCEL,
-    ));
+    expect(av.controls.last, (home, AvCallControl.cancel));
   });
 
   test("a linked account's call answered here ends if its home doesn't "
       'connect it', () {
     final relay = RelayProtocol(
       FakeToxAv(),
-      homeNumber: () => 7,
+      homeNumber: () => FriendNumber(7),
       toHome: (_) {},
     );
     Fact call(CallState state) => (Subject.friend(_bob), FactValue.call(state));
@@ -505,7 +510,7 @@ void main() {
         CallSignal.finished(_bob),
       ]);
 
-      // Another device answered first, and the home device never calls.
+      // Another device answered first. The home device never calls.
       relay.facts([call(const CallState.ringing(video: false))], all: false);
       relay.answer(_bob, video: false);
       relay.facts([call(const CallState.answered())], all: false);
@@ -520,10 +525,14 @@ void main() {
     final av = FakeToxAv();
     final toHome = <SessionMessage>[];
     const home = 7;
-    final relay = RelayProtocol(av, homeNumber: () => home, toHome: toHome.add);
+    final relay = RelayProtocol(
+      av,
+      homeNumber: () => FriendNumber(home),
+      toHome: toHome.add,
+    );
     void homeCalls() => av.events.add(
       const AvEvent.call(
-        friendNumber: home,
+        friendNumber: FriendNumber(home),
         audioEnabled: true,
         videoEnabled: false,
       ),
@@ -550,13 +559,13 @@ void main() {
 
     av.events.add(
       AvEvent.callState(
-        friendNumber: home,
-        state: Toxav_Friend_Call_State.TOXAV_FRIEND_CALL_STATE_FINISHED.value,
+        friendNumber: FriendNumber(home),
+        state: AvFriendCallState.finished,
       ),
     );
     expect(relay.poll(), [CallSignal.finished(_bob)]);
 
-    // Not answered here, so the home device's call is declined.
+    // Decline the call from the home device because we did not answer here.
     relay.facts([
       (
         Subject.friend(_bob),
@@ -565,31 +574,26 @@ void main() {
     ], all: true);
     homeCalls();
     expect(relay.poll(), [CallSignal.ringing(_bob, video: false)]);
-    expect(av.controls.last, (
-      home,
-      Toxav_Call_Control.TOXAV_CALL_CONTROL_CANCEL,
-    ));
+    expect(av.controls.last, (home, AvCallControl.cancel));
   });
 
   test('toxav gives video unpadded, and sends it at the rate loss allows', () {
     final av = FakeToxAv();
     final protocol = ToxavProtocol(
       av,
-      (friend) => friend == _bob ? 3 : null,
+      (friend) => friend == _bob ? const FriendNumber(3) : null,
       (number) => number == 3 ? _bob : null,
     );
     protocol.call(_bob, video: true);
     av.events.addAll([
       AvEvent.callState(
-        friendNumber: 3,
-        state:
-            Toxav_Friend_Call_State.TOXAV_FRIEND_CALL_STATE_SENDING_A.value |
-            Toxav_Friend_Call_State.TOXAV_FRIEND_CALL_STATE_SENDING_V.value,
+        friendNumber: FriendNumber(3),
+        state: AvFriendCallState.sendingA | AvFriendCallState.sendingV,
       ),
       AvEvent.videoReceiveFrame(
-        friendNumber: 3,
-        width: 2,
-        height: 2,
+        friendNumber: FriendNumber(3),
+        width: AvWidth(2),
+        height: AvHeight(2),
         y: Uint8List.fromList([1, 2, 9, 9, 3, 4, 9, 9]),
         u: Uint8List.fromList([5, 9]),
         v: Uint8List.fromList([6, 9]),
@@ -597,11 +601,11 @@ void main() {
         ustride: 2,
         vstride: 2,
       ),
-      // An odd height, whose last chroma row covers one row of pixels.
+      // Test an odd height (the last chroma row covers one pixel row).
       AvEvent.videoReceiveFrame(
-        friendNumber: 3,
-        width: 2,
-        height: 3,
+        friendNumber: FriendNumber(3),
+        width: AvWidth(2),
+        height: AvHeight(3),
         y: Uint8List.fromList([1, 2, 3, 4, 5, 6]),
         u: Uint8List.fromList([7, 10]),
         v: Uint8List.fromList([8, 11]),
@@ -609,7 +613,10 @@ void main() {
         ustride: 1,
         vstride: 1,
       ),
-      const AvEvent.videoBitRate(friendNumber: 3, videoBitRate: 100),
+      const AvEvent.videoBitRate(
+        friendNumber: FriendNumber(3),
+        videoBitRate: AvBitRate(100),
+      ),
     ]);
     expect(protocol.poll(), [
       CallSignal.answered(_bob),
@@ -624,40 +631,40 @@ void main() {
     expect(av.videoBitRates, [(3, 150), (3, 0)]);
   });
 
-  test('toxav raises the video rate while nothing is lost, and gets past '
-      'what fails', () {
-    final av = FakeToxAv();
-    final protocol = ToxavProtocol(
-      av,
-      (friend) => friend == _bob ? 3 : null,
-      (number) => number == 3 ? _bob : null,
-    );
-    var now = DateTime(2026);
-    withClock(Clock(() => now), () {
-      protocol.answer(_bob, video: true);
-      now = now.add(const Duration(seconds: 5));
-      protocol.poll();
-    });
-    expect(av.videoBitRates, [(3, 1100)]);
-    final frame = I420Frame(2, 2, Uint8List(6));
-    protocol
-      ..sendAudio(_bob, Int16List(callFrameSamples))
-      ..sendVideo(_bob, frame);
-    expect(av.frames.single.$1, 3);
-    expect(av.videoFrames, [(3, 2, 2)]);
-    expect(protocol.ringsElsewhere, isFalse);
+  test(
+    'toxav raises the video rate while nothing is lost, and gets past what fails',
+    () {
+      final av = FakeToxAv();
+      final protocol = ToxavProtocol(
+        av,
+        (friend) => friend == _bob ? const FriendNumber(3) : null,
+        (number) => number == 3 ? _bob : null,
+      );
+      var now = DateTime(2026);
+      withClock(Clock(() => now), () {
+        protocol.answer(_bob, video: true);
+        now = now.add(const Duration(seconds: 5));
+        protocol.poll();
+      });
+      expect(av.videoBitRates, [(3, 1100)]);
+      final frame = I420Frame(2, 2, Uint8List(6));
+      protocol
+        ..sendAudio(_bob, Int16List(callFrameSamples))
+        ..sendVideo(_bob, frame);
+      expect(av.frames.single.$1, 3);
+      expect(av.videoFrames, [(3, 2, 2)]);
+      expect(protocol.ringsElsewhere, isFalse);
 
-    av.error = const ApiException(
-      Toxav_Err_Call.TOXAV_ERR_CALL_FRIEND_NOT_CONNECTED,
-    );
-    expect(protocol.call(_bob, video: false), isFalse);
-    protocol
-      ..sendAudio(_bob, Int16List(callFrameSamples))
-      ..sendVideo(_bob, frame)
-      ..setVideo(_bob, on: false)
-      ..hangUp(_bob);
-    expect(av.frames, hasLength(1));
-  });
+      av.error = const ApiException(AvCallError.friendNotConnected);
+      expect(protocol.call(_bob, video: false), isFalse);
+      protocol
+        ..sendAudio(_bob, Int16List(callFrameSamples))
+        ..sendVideo(_bob, frame)
+        ..setVideo(_bob, on: false)
+        ..hangUp(_bob);
+      expect(av.frames, hasLength(1));
+    },
+  );
 
   test('the UI sees calls and asks for them, from any isolate', () async {
     CallHost.instance.add(Id(1), calls);
@@ -677,37 +684,40 @@ void main() {
     expect(CallHost.instance.busyElsewhere(Id(1)), isFalse);
   });
 
-  test('a call ringing here rings from its notification once no UI is left, '
-      'and the UI answers it', () async {
-    CallHost.instance.add(Id(1), calls);
-    addTearDown(() => CallHost.instance.remove(Id(1)));
-    final subscription = watchCalls().listen((_) {});
-    addTearDown(subscription.cancel);
-    await _settle();
-    CallCommands.shown(shown: true);
-    await _settle();
-    protocol.signals.add(CallSignal.ringing(_bob, video: false));
-    await _settle();
-    expect(notifier.shown, ['stop']);
+  test(
+    'a call ringing here rings from its notification once no UI is left, and the UI answers it',
+    () async {
+      CallHost.instance.add(Id(1), calls);
+      addTearDown(() => CallHost.instance.remove(Id(1)));
+      final subscription = watchCalls().listen((_) {});
+      addTearDown(subscription.cancel);
+      await _settle();
+      CallCommands.shown(shown: true);
+      await _settle();
+      protocol.signals.add(CallSignal.ringing(_bob, video: false));
+      await _settle();
+      expect(notifier.shown, ['stop']);
 
-    IsolateNameServer.lookupPortByName('btox-calls')!
-        .send(['exited', Isolate.current.controlPort]);
-    await _settle();
-    expect(notifier.shown, ['stop', 'ring Bob']);
+      IsolateNameServer.lookupPortByName(
+        'btox-calls',
+      )!.send(['exited', Isolate.current.controlPort]);
+      await _settle();
+      expect(notifier.shown, ['stop', 'ring Bob']);
 
-    CallCommands.answer(Id(1));
-    await _settle();
-    declineFromNotification(
-      NotificationResponse(
-        notificationResponseType:
-            NotificationResponseType.selectedNotificationAction,
-        actionId: declineAction,
-        payload: calls.current!.chat.key,
-      ),
-    );
-    await _settle();
-    expect(protocol.asked, ['answer', 'hang up']);
-  });
+      CallCommands.answer(Id(1));
+      await _settle();
+      declineFromNotification(
+        NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          actionId: declineAction,
+          payload: calls.current!.chat.key,
+        ),
+      );
+      await _settle();
+      expect(protocol.asked, ['answer', 'hang up']);
+    },
+  );
 
   test('the UI sees the video each view shows, while it shows it', () async {
     CallHost.instance.add(Id(1), calls);

@@ -18,4 +18,4 @@ jobs:
       pages: write
     with:
       project-name: btox
-      flutter-version: "3.47.0"
+      flutter-version: "3.47.4"

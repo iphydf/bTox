@@ -1,3 +1,42 @@
+load("//third_party/flutter:defs.bzl", "flutter_android_apk", "flutter_linux_app")
+load("//tools/app:defs.bzl", "app")
 load("//tools/project:build_defs.bzl", "project")
+load("//tools/project:conformance.bzl", "sync_conformance_test")
 
 project(license = "gpl3-https")
+
+sync_conformance_test(local_dir = "test/sync/conformance")
+
+flutter_android_apk(
+    name = "apk",
+    out = "btox.apk",
+    deps_repo = "@btox_deps",
+    exclude_srcs = ["packages/btox_call_media/third_party/**"],
+    extra_srcs = glob(["drift_schemas/**"]),
+    headers = ["//c-toxcore:public_headers"],
+    headers_dest = "tools/include/tox",
+    native_libs = ["//c-toxcore:libtoxcore"],
+    prepare_script = "tools/prepare_codegen.py",
+)
+
+flutter_linux_app(
+    name = "linux",
+    binary_name = "btox",
+    deps_repo = "@btox_deps_linux",
+    exclude_srcs = ["packages/btox_call_media/third_party/**"],
+    extra_dirs = {
+        "@miniaudio//:all": "packages/btox_call_media/third_party/miniaudio",
+        "@speexdsp//:all": "packages/btox_call_media/third_party/speexdsp",
+    },
+    extra_srcs = glob(["drift_schemas/**"]),
+    headers = ["//c-toxcore:public_headers"],
+    headers_dest = "tools/include/tox",
+    native_libs = ["//c-toxcore:libtoxcore"],
+    prepare_script = "tools/prepare_codegen.py",
+)
+
+app(
+    name = "app",
+    android = ":apk",
+    linux = ":linux",
+)

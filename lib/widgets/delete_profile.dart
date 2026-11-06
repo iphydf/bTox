@@ -42,7 +42,8 @@ Future<void> deleteProfileIfConfirmed(
     _logger.e('Failed to delete profile ${profile.id}: $e');
     result = l10n.profileDeleteFailed(name);
   }
-  // So no draft of its is saved again. Those of others come back saved.
+  // Prevent the deleted profile from saving drafts again. Other profiles reload
+  // their saved drafts.
   container.invalidate(chatDraftProvider);
   messenger.showSnackBar(SnackBar(content: Text(result)));
 }

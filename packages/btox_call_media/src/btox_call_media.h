@@ -23,15 +23,15 @@ typedef enum Btox_Route {
   BTOX_ROUTE_BLUETOOTH,
 } Btox_Route;
 
-/* Each callback that gets a buffer owns it, and frees it with btox_free. */
+/* Callbacks own any buffer they receive and must free it with btox_free. */
 
-/* 16-bit mono PCM, 20 ms of it at the call's sample rate. */
+/* 20 ms of 16-bit mono PCM at the call sample rate. */
 typedef void btox_audio_frame_cb(int16_t *pcm, int32_t samples);
 
-/* The route the audio takes, and a bit for each route it could take. */
+/* The active audio route and a bitmask of available routes. */
 typedef void btox_routes_cb(int32_t route, int32_t available);
 
-/* An I420 frame, its planes one after the other without padding, upright. */
+/* An upright I420 frame with contiguous planes and no padding. */
 typedef void btox_video_frame_cb(uint8_t *i420, int32_t width, int32_t height);
 
 typedef void btox_camera_stopped_cb(void);
@@ -39,21 +39,21 @@ typedef void btox_camera_stopped_cb(void);
 typedef void btox_permissions_cb(bool granted);
 
 /*
- * Cancels the speaker's echo from the microphone's sound. The audio goes to
- * the loudspeaker if [speaker] and there's no headset. Null once started, else
- * what failed.
+ * Start call audio and cancel speaker echo from the microphone. Audio uses the
+ * loudspeaker if [speaker] is true and no headset is connected. Returns NULL on
+ * success or an error message on failure.
  */
 BTOX_EXPORT const char *btox_audio_start(int32_t sample_rate,
                                          int32_t frame_samples, bool speaker,
                                          btox_audio_frame_cb *on_frame,
                                          btox_routes_cb *on_routes);
 
-/* Plays as much of [pcm] as there's room for, as a call can't wait. */
+/* Play as much of [pcm] as fits without blocking because calls cannot wait. */
 BTOX_EXPORT void btox_audio_play(const int16_t *pcm, int32_t samples);
 
 BTOX_EXPORT void btox_audio_set_route(int32_t route);
 
-/* Once the audio started. */
+/* Enable or disable ringback once audio is running. */
 BTOX_EXPORT void btox_audio_set_ring_back(bool on);
 
 BTOX_EXPORT void btox_audio_set_ringing(bool on);
@@ -66,7 +66,7 @@ BTOX_EXPORT bool btox_camera_start(bool front, btox_video_frame_cb *on_frame,
 
 BTOX_EXPORT void btox_camera_stop(void);
 
-/* Where the system asks the user. */
+/* Request permissions on platforms that prompt the user. */
 BTOX_EXPORT void btox_request_permissions(bool camera,
                                           btox_permissions_cb *done);
 

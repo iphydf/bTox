@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:btox/db/native.dart';
@@ -33,34 +34,14 @@ void main() {
     }
   });
 
-  test('constructDb creates a database file', () async {
-    try {
-      final db = await constructDb('test-key');
-      expect(db, isNotNull);
+  test('constructDb creates an encrypted database file', () async {
+    final db = await constructDb('test-key');
+    // We need to trigger a database opening to see the file.
+    await db.customSelect('SELECT 1').get();
+    await db.close();
 
-      // We need to trigger a database opening to see the file.
-      await db.customSelect('SELECT 1').get();
-
-      final file = File('${tempDir.path}/bTox.sqlite');
-      expect(file.existsSync(), isTrue);
-
-      await db.close();
-    } on Exception catch (e) {
-      if (e.toString().contains('Failed to get cipher version') ||
-          e.toString().contains('SqliteException')) {
-        // SQLCipher or SQLite might not be fully functional in this environment.
-        markTestSkipped('SQL/Cipher not fully available on this host: $e');
-        return;
-      }
-      rethrow;
-    } catch (e) {
-      // Catch other errors that might happen due to native loading failures.
-      markTestSkipped('Native loading failure on this host: $e');
-    }
+    final bytes = File('${tempDir.path}/bTox.sqlite').readAsBytesSync();
+    expect(latin1.decode(bytes), isNot(startsWith('SQLite format 3')));
+    expect(bytes, isNotEmpty);
   });
-}
-
-void markTestSkipped(String message) {
-  // ignore: avoid_print
-  print('SKIPPED: $message');
 }

@@ -8,11 +8,12 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-/// How tall a map is in its bubble, under the sender's name if it has one.
+/// Height of the map inside a location bubble (below the sender name if
+/// present).
 const _kMapHeight = 188.0;
 
 final class ChatLocationBubble extends StatelessWidget {
-  // Whose proxy fetches the map.
+  // Profile providing the proxy that fetches the map.
   final Id<Profiles> profile;
   final BorderRadius corners;
   final Widget? header;
@@ -103,6 +104,24 @@ final class LocationMap extends ConsumerWidget {
             ),
           ],
         ),
+        // The OSM tile licence wants this credit even on small maps.
+        if (tiles != null)
+          Align(
+            alignment: Alignment.bottomRight,
+            child: ColoredBox(
+              color: Theme.of(context).colorScheme.surface,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(
+                    '\u00a9 OpenStreetMap contributors',
+                    style: TextStyle(fontSize: 9),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

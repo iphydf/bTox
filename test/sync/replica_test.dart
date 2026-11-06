@@ -9,6 +9,7 @@ import 'package:btox/sync/session.dart' as session;
 import 'package:btox/sync/session_message.dart';
 import 'package:btox/sync/store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toxcore/tox_enums.dart';
 
 final _home = PublicKey(Uint8List(32)..fillRange(0, 32, 1));
 final _bob = PublicKey(Uint8List(32)..fillRange(0, 32, 2));
@@ -17,7 +18,7 @@ final _device = PublicKey(Uint8List(32)..fillRange(0, 32, 3));
 final _account = GraphId.account(_home);
 final _chat = GraphId.friend(_home, _bob);
 
-/// Adds an event to the home's [store] after its heads.
+/// Add an event to the home [store] after the current heads.
 Uint8List _write(EventStore store, GraphId graph, EventContent content) {
   final (_, _, bytes) = store.author(
     graph,
@@ -62,9 +63,8 @@ List<Uint8List> _history(
   return found;
 }
 
-/// Runs a session until neither side has anything left to say, returning
-/// how many round trips it took. The home answers from its store, and takes
-/// the events it's sent.
+/// Run a session until neither side has more messages and return the number of
+/// round trips. The [home] store answers requests and inserts incoming events.
 int _converse(EventStore home, Replica replica, List<SessionMessage> start) {
   var toReplica = start;
   var rounds = 0;
@@ -131,5 +131,43 @@ void main() {
     expect(replica.store.eventsIn(_account), hasLength(1200));
     expect(replica.state.friends[_bob]!.name, '1199');
     expect(rounds, lessThan(10));
+  });
+
+  test('reads a conversation back from its latest page, as far as it goes', () {
+    final home = EventStore();
+    _write(home, _account, WantFriend(pk: _bob));
+    for (var i = 0; i < 120; i++) {
+      _write(
+        home,
+        _chat,
+        Received(
+          sender: 'Bob',
+          message: Uint8List.fromList([i]),
+          kind: MessageType.normal,
+        ),
+      );
+    }
+    final replica = Replica(device: _device, home: _home);
+    _converse(home, replica, [Replica.hello, session.summary(home)]);
+    final held = [replica.store.eventsIn(_chat).length];
+    for (
+      var asked = replica.older(_chat);
+      asked.isNotEmpty;
+      asked = replica.older(_chat)
+    ) {
+      _converse(home, replica, [
+        for (final message in asked)
+          ...switch (message) {
+            History(:final graph, :final before, :final limit) =>
+              session.batches(_history(home, graph, before, limit)),
+            _ => session.answer(home, message),
+          },
+      ]);
+      held.add(replica.store.eventsIn(_chat).length);
+    }
+    // History should load the heads first, then one page at a time.
+    expect(held, [1 + historyPage, 1 + 2 * historyPage, 120]);
+    replica.offline();
+    expect(replica.older(_chat), isEmpty);
   });
 }

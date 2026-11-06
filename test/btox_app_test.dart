@@ -26,13 +26,15 @@ void main() {
   final myToxId = ToxAddress.fromString(
     String.fromCharCodes(Iterable.generate(76, (_) => '0'.codeUnits.first)),
   );
-  // All 1s, but with a valid checksum.
+  // All 1s with a valid checksum.
   final friendToxId = ToxAddress.fromString('${'1' * 72}0000');
   Finder chat() => find.byWidgetPredicate(
     (w) => w is ChatListItem && w.chat.key == friendToxId.publicKey,
   );
 
-  testWidgets('Add contact adds a contact', (WidgetTester tester) async {
+  testWidgets('Sending a friend request adds the friend', (
+    WidgetTester tester,
+  ) async {
     final tox = FakeToxcore();
 
     final Database db = Database(NativeDatabase.memory());
@@ -70,17 +72,16 @@ void main() {
 
     expect(chat(), findsNothing);
 
-    // Navigate to the 'add contact' screen.
+    // Navigate to the 'add' screen.
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
 
-    // Fill in the contact data.
     await tester.enterText(
       find.byKey(const Key('toxId')),
       friendToxId.toJson(),
     );
     await tester.pump();
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.text('Send friend request'));
     await tester.pumpAndSettle();
 
     expect(chat(), findsOneWidget);

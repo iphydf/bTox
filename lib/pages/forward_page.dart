@@ -11,7 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 final class ForwardPage extends ConsumerWidget {
   final Id<Profiles> profile;
-  // Lists only friends, as Tox sends files only to friends.
+  // List only friends because Tox can only send files to friends.
   final bool files;
 
   const ForwardPage({super.key, required this.profile, required this.files});

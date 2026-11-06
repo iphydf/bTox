@@ -1,9 +1,9 @@
-import 'package:btox/api/toxcore/tox.dart';
-import 'package:btox/ffi/tox_library.dart';
-import 'package:btox/ffi/toxcore.dart';
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/logger.dart';
+import 'package:btox/models/chat_texts.dart';
 import 'package:btox/providers/database.dart';
+import 'package:btox/providers/device_name.dart';
+import 'package:btox/providers/tox_library.dart';
 import 'package:btox/services/backup.dart';
 import 'package:btox/services/profile_import.dart';
 import 'package:btox/widgets/account_picker.dart';
@@ -11,6 +11,8 @@ import 'package:btox/widgets/passphrase_dialog.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:toxcore/ffi/toxcore.dart';
+import 'package:toxcore/tox.dart';
 
 const _logger = Logger(['ImportProfile']);
 
@@ -18,6 +20,7 @@ const _logger = Logger(['ImportProfile']);
 Future<void> importProfileFile(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context)!;
   final database = ref.read(databaseProvider.future);
+  final deviceName = ref.read(deviceNameProvider.future);
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   final picked = await FilePicker.platform.pickFiles(withData: true);
@@ -54,14 +57,14 @@ Future<void> importProfileFile(BuildContext context, WidgetRef ref) async {
         title: l10n.importData,
         action: l10n.import,
         accounts: backupAccounts(backup.tables)
-            .map((id, name) => MapEntry(id, name ?? l10n.linkedAccount)),
+            .map((id, name) => MapEntry(id, profileName(l10n, name))),
       );
       if (accounts == null) {
         return;
       }
-      message = l10n.accountsRestored(
-        await restoreBackup(await database, backup, accounts),
-      );
+      final restored = await restoreBackup(await database, backup, accounts);
+      await nameLinks(await database, await deviceName);
+      message = l10n.accountsRestored(restored);
     } else {
       final profile = readToxSave(lib, save);
       await importProfile(await database, profile);
@@ -75,7 +78,7 @@ Future<void> importProfileFile(BuildContext context, WidgetRef ref) async {
     _logger.w('Not a Tox profile: $e');
     message = l10n.notAToxProfile;
   } on Object catch (e) {
-    // A damaged backup can fail anywhere while it's restored.
+    // A corrupt backup can fail at any point during restore.
     _logger.e('Failed to import a file: $e');
     message = l10n.importFailed;
   }

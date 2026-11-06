@@ -5,15 +5,14 @@ import 'package:btox/logger.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
-import 'package:btox/sync/account.dart';
 import 'package:btox/sync/event.dart';
 import 'package:btox/sync/setting.dart';
 import 'package:clock/clock.dart';
 
 const _logger = Logger(['EventWriter']);
 
-/// Writes a device's events one after another, each made once the one before
-/// it is saved, and the pages' intents as events.
+/// Writes device events sequentially. Each event is authored after the previous
+/// event is saved. Also converts UI page intents into events.
 final class EventWriter {
   final Database _db;
   final Id<Profiles> _profileId;
@@ -22,13 +21,14 @@ final class EventWriter {
   final void Function(NewEvent event) _saved;
   Future<void> _writing = Future.value();
 
-  // Rows being written as events, so none is written twice.
+  // Track rows currently being written to avoid duplicate events.
   final _rows = <Id<Object>>{};
 
   EventWriter(this._db, this._profileId, this._author, this._saved);
 
-  /// Writes what [content] says once the events before it are in, if it
-  /// says anything, saved by [save] if given, or null if nothing was saved.
+  /// Queue and write the event returned by [content] (if non-null) after
+  /// earlier writes finish. Uses [save] when provided and returns null if
+  /// nothing was saved.
   Future<NewEvent?> write(
     GraphId graph,
     EventContent? Function() content, {
@@ -43,7 +43,7 @@ final class EventWriter {
       try {
         await (save ?? (e) => _db.addSyncEvents(_profileId, [e]))(event);
       } on Object catch (e) {
-        // Whatever went wrong, the event isn't saved.
+        // Any error here means the event was not saved.
         _logger.e('Failed to save an event: $e');
         return null;
       }
@@ -54,17 +54,17 @@ final class EventWriter {
     return written;
   }
 
-  /// Writes the event for a row, unless it's being written. A row whose
-  /// event couldn't be saved is tried again when the rows change.
+  /// Write the event for a row unless a write is already in progress. If saving
+  /// fails, we retry the next time the rows change.
   Future<void> once(Id<Object> row, Future<NewEvent?> Function() write) async {
     if (_rows.add(row) && await write() == null) {
       _rows.remove(row);
     }
   }
 
-  /// Writes the pages' intents, in [account] where they name no chat, as
-  /// [senderIn] each chat. One naming a chat that [canWrite] says no to
-  /// waits for it. [save] stores the event in place of its intent.
+  /// Write pending page intents to [account] when no chat is set (using
+  /// [senderIn] for the sender name). Intents for a chat rejected by [canWrite]
+  /// wait until it is writable. [save] stores the event in place of the intent.
   Future<void> intents(
     List<StoredIntent> intents,
     GraphId account,
@@ -83,6 +83,7 @@ final class EventWriter {
           graph,
           () => switch (intent.content) {
             final Send send => send.copyWith(sender: senderIn(graph)),
+            final SendPrivately send => send.copyWith(sender: senderIn(graph)),
             final content => content,
           },
           save: (event) async => save == null
@@ -93,7 +94,7 @@ final class EventWriter {
     }
   }
 
-  // The chats [intent] writes about, or null where none can write it.
+  // Return the chats referenced by [intent] (or null if it cannot be written).
   static List<GraphId>? _chatsOf(StoredIntent intent) =>
       switch (intent.content) {
         MergeChat(:final chat, :final into) => [chat.graph, into.graph],
@@ -142,23 +143,6 @@ final class EventWriter {
           );
         });
       }
-    }
-  }
-
-  /// Writes a marker in [account] for each chat seen further than [state]
-  /// says.
-  Future<void> reads(
-    GraphId account,
-    List<ChatRead> reads,
-    AccountState Function() state,
-  ) async {
-    for (final read in reads) {
-      await write(
-        account,
-        () => isAfter((read.rank, read.event), state().read[read.graph])
-            ? ReadUpTo(graph: read.graph, event: read.event, rank: read.rank)
-            : null,
-      );
     }
   }
 }

@@ -7,8 +7,8 @@ import 'package:btox/models/profile_settings.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
-/// An HTTPS client that connects through [network]'s proxy, if any. The proxy
-/// also resolves the host names, so no DNS query bypasses it.
+/// Create an HTTPS client using the proxy in [network] if configured. Hostnames
+/// are resolved through the proxy to prevent DNS leaks.
 http.Client proxyClient(NetworkSettings network) {
   final NetworkSettings(proxyHost: host, proxyPort: port) = network;
   return switch (network.proxyType) {
@@ -20,7 +20,7 @@ http.Client proxyClient(NetworkSettings network) {
       HttpClient()
         ..connectionFactory = (uri, _, _) async {
           if (uri.scheme != 'https') {
-            throw UnsupportedError('Only HTTPS goes through a SOCKS5 proxy');
+            throw UnsupportedError('SOCKS5 proxy only supports HTTPS');
           }
           final socket = await SecureSocket.secure(
             await _socks5Connect(host, port, uri.host, uri.port),
@@ -75,7 +75,7 @@ Future<Socket> _socks5Connect(
       _ => (await reader.take(1))[0],
     };
     await reader.take(addressLength + 2);
-    // TLS takes over the socket from here.
+    // Pause reading because TLS handles the socket next.
     reader.pause();
     return socket;
   } catch (_) {

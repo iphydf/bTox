@@ -4,15 +4,37 @@ import 'dart:typed_data';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/sync/event.dart';
 
-/// The most an event takes, in bytes.
+/// Maximum encoded size of an event in bytes.
 const maxEventBytes = 64 * 1024;
 
-/// Ranks stay below this, so one more always fits, also as a double.
+/// Exclusive upper bound on event ranks so adding 1 still fits exactly in a
+/// double.
 const maxRank = 1 << 53;
+
+/// The result of [EventStore.insert].
+sealed class Insertion {
+  const Insertion();
+}
+
+/// An added event. It may have been there already.
+final class Inserted extends Insertion {
+  const Inserted(this.id, this.event);
+
+  final EventId id;
+  final SyncEvent event;
+}
+
+/// A rejection. [error] says what was wrong with the bytes.
+final class Rejected extends Insertion {
+  const Rejected(this.error);
+
+  final FormatException error;
+}
 
 final class EventStore {
   final _events = <EventId, SyncEvent>{};
-  // Forwarded as received, so every device computes the same IDs.
+  // Original event bytes forwarded verbatim so every device computes the same
+  // ID.
   final _bytes = <EventId, Uint8List>{};
   final _graphs = <GraphId, List<EventId>>{};
   final _heads = <GraphId, Set<EventId>>{};
@@ -28,19 +50,28 @@ final class EventStore {
 
   Uint8List? bytes(EventId id) => _bytes[id];
 
-  /// Throws [FormatException] for bytes that aren't an event, or are more
+  /// Add the event in [bytes]. Rejects bytes that aren't an event, or are more
   /// than one may be.
-  (EventId, SyncEvent) insert(Uint8List bytes) {
+  Insertion insert(Uint8List bytes) {
     if (bytes.length > maxEventBytes) {
-      throw const FormatException('Too big for an event');
+      return const Rejected(FormatException('Too big for an event'));
     }
     final id = EventId.of(bytes);
     final known = _events[id];
     if (known != null) {
-      return (id, known);
+      return Inserted(id, known);
     }
-    final event = SyncEvent.decode(bytes);
-    _checkRank(event);
+    final SyncEvent event;
+    try {
+      event = SyncEvent.decode(bytes);
+    } on FormatException catch (e) {
+      return Rejected(e);
+    }
+    if (!_rankFits(event)) {
+      return const Rejected(
+        FormatException('Event rank does not follow parent ranks'),
+      );
+    }
     final heads = _heads.putIfAbsent(event.graph, () => {})
       ..removeAll(event.parents);
     final referenced = _referenced.putIfAbsent(event.graph, () => {});
@@ -51,13 +82,13 @@ final class EventStore {
     _graphs.putIfAbsent(event.graph, () => []).add(id);
     _events[id] = event;
     _bytes[id] = bytes;
-    return (id, event);
+    return Inserted(id, event);
   }
 
-  /// An event's rank is one more than its highest parent's. Only the parents
-  /// here can be checked: the others may come later, as history is paged in
-  /// newest first.
-  void _checkRank(SyncEvent event) {
+  /// Verify that the event rank is 1 above the highest parent rank. We can only
+  /// check stored parents because others may arrive later (history is paged
+  /// newest first).
+  bool _rankFits(SyncEvent event) {
     final known = [for (final parent in event.parents) ?_events[parent]?.rank];
     final fits =
         event.rank < maxRank &&
@@ -67,14 +98,12 @@ final class EventStore {
             event.rank == highest + 1,
           final highest => event.rank > highest,
         };
-    if (!fits) {
-      throw const FormatException("Rank doesn't follow its parents'");
-    }
+    return fits;
   }
 
   List<(EventId, SyncEvent)> eventsIn(GraphId graph) => eventsFrom(graph, 0);
 
-  /// [graph]'s events after the first [start], in the order they came.
+  /// Return events in [graph] starting at [start] in insertion order.
   List<(EventId, SyncEvent)> eventsFrom(GraphId graph, int start) => [
     for (final id in (_graphs[graph] ?? const <EventId>[]).skip(start))
       (id, _events[id]!),
@@ -91,13 +120,14 @@ final class EventStore {
     _referenced.remove(graph);
   }
 
-  /// The rank of a new event in [graph] after its heads, [minRank] at least.
-  int nextRank(GraphId graph, {int minRank = 0}) =>
-      headsOf(graph)
-          .fold(minRank, (rank, id) => max(rank, _events[id]!.rank + 1));
+  /// Return the next rank after the current heads of [graph] (at least
+  /// [minRank]).
+  int nextRank(GraphId graph, {int minRank = 0}) => headsOf(
+    graph,
+  ).fold(minRank, (rank, id) => max(rank, _events[id]!.rank + 1));
 
-  /// A new event by [author] in [graph] after its heads, not yet inserted,
-  /// of rank [minRank] at least.
+  /// Create a new (unsaved) event by [author] in [graph] after the current
+  /// heads, with rank at least [minRank].
   NewEvent author(
     GraphId graph,
     PublicKey author,
@@ -117,8 +147,8 @@ final class EventStore {
     return (EventId.of(bytes), event, bytes);
   }
 
-  /// [graph]'s events whose parents this device doesn't all have: where its
-  /// history stops here, or has a gap.
+  /// Return events in [graph] with missing local parents (either the end of
+  /// local history or a gap).
   List<(EventId, SyncEvent)> frontier(GraphId graph) => [
     for (final (id, event) in eventsIn(graph))
       if (!event.parents.every(_events.containsKey)) (id, event),

@@ -2,16 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:btox/attachments/pictures.dart';
 import 'package:btox/attachments/qoi.dart';
 import 'package:btox/models/content.dart';
 import 'package:btox/models/crypto.dart';
+import 'package:btox/platform/any_platform.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const filesSupported = true;
 
@@ -25,7 +29,16 @@ Future<String> attachmentsDirectory() async {
   return dir.path;
 }
 
-// The longest file name most file systems take, in bytes.
+const _files = MethodChannel('btox/files');
+
+/// Open the attachment at [path] in an external app or the viewer of iOS and
+/// return whether it succeeded. Phones show it as [name].
+Future<bool> openAttachment(String path, String name) async =>
+    AnyPlatform.instance.isMobile
+    ? await _files.invokeMethod<bool>('open', [path, name]) ?? false
+    : launchUrl(Uri.file(path));
+
+// Maximum file name length in bytes on most file systems.
 const _maxNameBytes = 255;
 
 /// A new path in [directory] that keeps [name] recognisable, cut short to
@@ -69,23 +82,49 @@ Future<FileContent> saveAttachment(String directory, XFile file) async {
   );
 }
 
-/// Copies the attachment [file] into [directory] under a new name, so each
-/// chat that has it keeps its own.
+/// Copy the attachment [file] into [directory] under a new name so each chat
+/// gets a separate copy.
 Future<FileContent> copyAttachment(String directory, FileContent file) async {
   final target = newAttachmentPath(directory, file.name);
   await File(file.path).copy(target);
   return file.copyWith(path: target);
 }
 
-/// Copies the picture [file] into [directory] as QOI, or as it is if it isn't
-/// a still picture or is too big.
+/// Shrunk and stripped by [sendablePicture].
+Future<FileContent> savePicture(String directory, XFile file) async {
+  final size = await _sizeOf(file.path);
+  final sendable = size == null
+      ? null
+      : await sendablePicture(
+          file.path,
+          width: size.width.round(),
+          height: size.height.round(),
+        );
+  if (sendable == null) {
+    return saveAttachment(directory, file);
+  }
+  final (bytes, extension) = sendable;
+  final name = '${path.basenameWithoutExtension(file.name)}$extension';
+  final target = newAttachmentPath(directory, name);
+  await File(target).writeAsBytes(bytes);
+  return FileContent(name: name, size: bytes.length, path: target);
+}
+
+/// Save [file] as a QOI image in [directory]. Animated images and images too
+/// large to decode are copied unchanged.
 Future<FileContent> savePictureAsQoi(String directory, XFile file) async {
   ui.Image? image;
   // Decoding needs memory for every pixel.
   if (await _sizeOf(file.path) case final size?
       when size.width * size.height <= maxQoiPixels) {
     try {
-      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      final codec = await ui.instantiateImageCodecWithSize(
+        await ui.ImmutableBuffer.fromUint8List(await file.readAsBytes()),
+        getTargetSize: (width, height) {
+          final (fittedWidth, fittedHeight) = fittedSize(width, height);
+          return ui.TargetImageSize(width: fittedWidth, height: fittedHeight);
+        },
+      );
       try {
         if (codec.frameCount == 1) {
           image = (await codec.getNextFrame()).image;
@@ -158,15 +197,15 @@ Widget? imagePreview(String file, {required int size}) =>
       _ => null,
     };
 
-// The most pixels a picture may have to be shown, as Flutter may decode all
-// of them however small it shows it: 64 Mi, 256 MiB as RGBA, so 50 MP photos
-// still show.
+// Maximum pixel count for displayed pictures because Flutter may decode the
+// full image regardless of display size. This equals 64 Mi pixels (256 MiB as
+// RGBA), which still allows 50 MP photos.
 const _maxPixels = 1 << 26;
 
 final _sizes = <String, Size>{};
 
-/// The size of the picture [file], as its header says, turned the way it's
-/// shown: much sooner known than its pixels.
+/// Return the display-oriented size of the picture [file] from the image
+/// header. This is much faster than decoding the pixels.
 Future<Size?> _sizeOf(String file) async {
   if (_sizes[file] case final size?) {
     return size;
@@ -193,13 +232,13 @@ Future<Size?> _sizeOf(String file) async {
     }
     return _sizes[file] = size;
   } on Exception {
-    // Shown as missing, as it won't decode either.
+    // Display as missing because the image will not decode either.
     return null;
   }
 }
 
-/// The picture [file], [shown] at its size once its header says it has no
-/// more than [_maxPixels] pixels, else [missing].
+/// Display the picture [file] with [shown] once the header confirms at most
+/// [_maxPixels] pixels. Otherwise show [missing].
 final class _Sized extends HookWidget {
   final String file;
   final Widget Function(Size size) shown;
@@ -227,8 +266,8 @@ final class _Sized extends HookWidget {
   }
 }
 
-/// [child], the picture [file], in its shape and size from the start, so the
-/// chat doesn't jump when the picture shows.
+/// Reserve the size and aspect ratio of the picture [file] for [child] so the
+/// chat does not jump when the image loads.
 Widget _shaped(String file, Widget child) => _Sized(
   file: file,
   // No bigger than the picture, which isn't scaled up.

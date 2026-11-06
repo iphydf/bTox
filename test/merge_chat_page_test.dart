@@ -85,42 +85,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a conference merges into a group, through the bot picked in '
-      'each', (tester) async {
-    await open(tester, () => MergeChatPage(chat: conference));
+  testWidgets(
+    'a conference merges into a group, through the bot picked in each',
+    (tester) async {
+      await open(tester, () => MergeChatPage(chat: conference));
 
-    // Only other group chats can be merged.
-    expect(find.text('Friend'), findsNothing);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
-    );
-    await tester.tap(find.text('Group'));
-    await tester.pumpAndSettle();
-    expect(find.text('8 of 10 messages relayed'), findsOneWidget);
-    await tester.tap(find.text('alice'));
-    await tester.tap(find.text('Merge'));
-    await settle(
-      tester,
-      until: () async => (await db.select(db.intents).get()).isNotEmpty,
-    );
+      // Only other group chats can be merged.
+      expect(find.text('Friend'), findsNothing);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Group'));
+      await tester.pumpAndSettle();
+      expect(find.text('8 of 10 messages relayed'), findsOneWidget);
+      await tester.tap(find.text('alice'));
+      await tester.tap(find.text('Merge'));
+      await settle(
+        tester,
+        until: () async => (await db.select(db.intents).get()).isNotEmpty,
+      );
 
-    final merges = (await tester.runAsync(() => db.select(db.intents).get()))!;
-    expect(
-      [for (final m in merges) m.content],
-      [
-        MergeChat(
-          chat: conference.chatId!,
-          bot: _alice,
-          into: group.chatId!,
-          intoBot: _groupBot,
-          merged: true,
-        ),
-      ],
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(MergeChatPage), findsNothing);
-  });
+      final merges = (await tester.runAsync(
+        () => db.select(db.intents).get(),
+      ))!;
+      expect(
+        [for (final m in merges) m.content],
+        [
+          MergeChat(
+            chat: conference.chatId!,
+            bot: _alice,
+            into: group.chatId!,
+            intoBot: _groupBot,
+            merged: true,
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MergeChatPage), findsNothing);
+    },
+  );
   testWidgets("a relay bot's names show in its chat", (tester) async {
     await open(tester, () => RelayBotPage(chat: conference));
 

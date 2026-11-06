@@ -7,7 +7,7 @@ final _link = RegExp(
   '\\?pair=([0-9a-fA-F]{${_codeSize * 2}})\$',
 );
 
-/// A home device's pairing link: `tox:<address>?pair=<code>`.
+/// Pairing link for a home device (`tox:<address>?pair=<code>`).
 final class PairingLink {
   final ToxAddress home;
   final String code;

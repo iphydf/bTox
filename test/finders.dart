@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// A message's text, without the room it leaves for its bubble's footer.
+/// Find a message matching [text] (excluding space reserved for the bubble
+/// footer).
 Finder findMessage(String text) => find.byWidgetPredicate(
   (widget) =>
       widget is Text &&

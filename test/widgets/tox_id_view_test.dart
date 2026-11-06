@@ -25,7 +25,7 @@ void main() {
         home: Scaffold(body: ToxIdView(address: address)),
       ),
     );
-    await tester.tap(find.byTooltip('Copy Tox ID'));
+    await tester.tap(find.byTooltip('Copy my Tox ID'));
     await tester.pump();
 
     expect(copied, [address.toJson()]);

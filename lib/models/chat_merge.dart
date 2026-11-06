@@ -1,5 +1,4 @@
-import 'package:btox/ffi/toxcore.dart' show Tox_Message_Type;
-import 'package:btox/messages/message_format.dart';
+import 'package:btox/messages/message_text.dart';
 import 'package:btox/models/chat_log.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/content.dart';
@@ -7,13 +6,14 @@ import 'package:btox/models/crypto.dart';
 import 'package:btox/sync/account.dart';
 import 'package:btox/sync/event.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:toxcore/tox.dart';
 
 part 'chat_merge.freezed.dart';
 
-/// How long a bot may take to relay a message.
+/// Maximum delay allowed for a bot to relay a message.
 const _relayDelay = Duration(minutes: 1);
 
-/// One of the chats shown as one.
+/// A single chat participating in a merged chat.
 @freezed
 abstract class MergeSide with _$MergeSide {
   const factory MergeSide({
@@ -22,15 +22,16 @@ abstract class MergeSide with _$MergeSide {
   }) = _MergeSide;
 }
 
-/// Chats shown as one: the chat into which they merge first, then the rest.
+/// A set of chats displayed together. The target chat is first, followed by the
+/// others.
 @freezed
 abstract class ChatMerge with _$ChatMerge {
   const factory ChatMerge(List<MergeSide> sides) = _ChatMerge;
 }
 
-/// The [account]'s merges, by the chat in which they show. Merges into a
-/// chat not joined, or itself merged, are left out. A relay bot's chat merged
-/// with none is a merge of one.
+/// Return merged chats for [account] keyed by display graph. We skip merges
+/// into unjoined or already-merged chats. A standalone joined chat with a relay
+/// bot becomes a single-side merge.
 Map<GraphId, ChatMerge> mergedChats(AccountState account) {
   final into = <ChatId, Set<PublicKey>>{};
   final merged = <ChatId, List<MergeSide>>{};
@@ -95,8 +96,11 @@ RelayedNames? relayedNames(
   String? botName;
   final last = <String, int>{};
   for (final (_, event) in events) {
-    if (event.content case Received(:final from, :final sender, :final message)
-        when from == bot) {
+    if (event.content case Received(
+      :final from,
+      :final sender,
+      :final message,
+    ) when from == bot) {
       botName = sender;
       if (relayed(plainText(message), names: speakers) case (final name, _)) {
         last[name] = event.time;
@@ -116,23 +120,20 @@ RelayedNames? relayedNames(
   };
 }
 
-/// [event] as a bot would relay it, to match it with its copy.
-(Tox_Message_Type, String)? _said(
-  SyncEvent event,
-  Set<PublicKey> bots,
-  MessageFormats formats,
-) => switch (event.content) {
-  Received(from: final from?, :final sender, :final message, :final kind) =>
-    switch (formats.read(message, friend: false).text) {
-      final text when bots.contains(from) => (kind, text),
-      final text => (kind, '<$sender> $text'),
-    },
-  Send(:final sender, :final message, :final kind) => (
-    kind,
-    '<$sender> ${plainText(message)}',
-  ),
-  _ => null,
-};
+/// Format [event] the way a relay bot writes it so we can match duplicates.
+(MessageType, String)? _said(SyncEvent event, Set<PublicKey> bots) =>
+    switch (event.content) {
+      Received(from: final from?, :final sender, :final message, :final kind) =>
+        switch (plainText(message)) {
+          final text when bots.contains(from) => (kind, text),
+          final text => (kind, '<$sender> $text'),
+        },
+      Send(:final sender, :final message, :final kind) => (
+        kind,
+        '<$sender> ${plainText(message)}',
+      ),
+      _ => null,
+    };
 
 Iterable<String> _speakersOf(
   Iterable<(EventId, SyncEvent)> events,
@@ -154,25 +155,22 @@ typedef _Said = ({
   int side,
   EventId id,
   int time,
-  (Tox_Message_Type, String) said,
+  (MessageType, String) said,
   bool copy,
 });
 
-/// The messages of a merge that repeat one on another side: a relayed copy,
-/// even where clocks put it first, or the second of two copies. One older
-/// than the last starts over.
+/// Finds duplicate messages across sides of a merged chat. This catches relayed
+/// copies (even if clock skew puts the copy first) and the second of two
+/// copies. Receiving an event older than the last processed event resets state.
 final class Echoes {
-  final MessageFormats _formats;
   ChatMerge? _merge;
   final _seen = <EventId>{};
-  final _waiting = <(Tox_Message_Type, String), List<_Said>>{};
+  final _waiting = <(MessageType, String), List<_Said>>{};
   final _repeats = <EventId>{};
   // When the home device sent messages written offline, so when their copies
   // come.
   final _sentAt = <EventId, int>{};
   _Said? _last;
-
-  Echoes(this._formats);
 
   Set<EventId> update(
     ChatMerge merge,
@@ -210,8 +208,8 @@ final class Echoes {
     return {..._repeats};
   }
 
-  /// What each side's messages say, of those not seen yet if [fresh], in
-  /// the order they were said.
+  /// Collect formatted messages from all sides in timestamp order. When [fresh]
+  /// is true, skip events we have already seen.
   List<_Said> _saidIn(
     ChatMerge merge,
     List<Iterable<(EventId, SyncEvent)>> events, {
@@ -225,7 +223,7 @@ final class Echoes {
         }
         if (event.content case Sent(:final intent)) {
           _sentAt[intent] = event.time;
-        } else if (_said(event, bots, _formats) case final message?) {
+        } else if (_said(event, bots) case final message?) {
           said.add((
             side: side,
             id: id,
@@ -270,21 +268,21 @@ int unreadIn(List<MergedEntry> entries, Map<GraphId, (int, EventId)> read) =>
         )
         .length;
 
-/// The entries of a merge by time, relayed messages shown as their senders',
-/// without [Echoes].
+/// Builds merged chat entries in time order. Attributes relayed messages to the
+/// original sender and drops [Echoes].
 final class MergedLog {
-  final MessageFormats _formats;
+  final MessageTexts _texts;
   final _logs = <GraphId, ChatLog>{};
-  late final _echoes = Echoes(_formats);
+  final _echoes = Echoes();
   ChatMerge? _merge;
-  // The names that speak other than through bots, and the events read for
-  // them.
+  // Sender names seen outside relay bots, along with the event IDs already
+  // scanned.
   final _speakers = <String>{};
   final _spoken = <EventId>{};
-  // Merged entries by event, while [_speakers] stays.
+  // Cached merged entries by event (cleared when [_speakers] changes).
   final _merged = <EventId, (ChatEntry, MergedEntry)>{};
 
-  MergedLog(this._formats);
+  MergedLog(this._texts);
 
   List<MergedEntry> update(
     ChatMerge merge,
@@ -313,12 +311,12 @@ final class MergedLog {
           graph,
           bots,
           events[side],
-          (_logs[graph] ??= ChatLog(_formats)).update(events[side]),
+          (_logs[graph] ??= ChatLog(_texts, group: true)).update(events[side]),
           repeats,
         ),
     ];
-    // Each chat's entries stay in their order, the chats' between each other
-    // by time.
+    // Preserve the order within every chat and interleave different chats by
+    // timestamp.
     final next = List.filled(sides.length, 0);
     final merged = <MergedEntry>[];
     while (true) {

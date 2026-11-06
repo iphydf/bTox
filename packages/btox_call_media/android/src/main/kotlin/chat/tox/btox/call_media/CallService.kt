@@ -12,8 +12,9 @@ import android.os.Build
 import android.os.IBinder
 
 /**
- * Runs while a call goes on: Android lets an app use the microphone and the
- * camera in the background only from a foreground service of their types.
+ * Foreground service that runs during a call. Android only lets apps use the
+ * microphone and camera in the background from a foreground service with
+ * matching types.
  */
 class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -64,9 +65,9 @@ class CallService : Service() {
         private const val EXTRA_CHANNEL = "channel"
         private const val EXTRA_CAMERA = "camera"
 
-        // Starts not yet taken by onStartCommand. Stopped before it calls
-        // startForeground, the service would make Android end the app, so a
-        // stop then waits for it.
+        // Start requests not yet handled by onStartCommand. If we stop before
+        // startForeground runs, Android kills the app. When requests are
+        // pending, stop() waits for them.
         private var pending = 0
         private var stopWhenStarted = false
 

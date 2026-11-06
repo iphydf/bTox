@@ -2,10 +2,28 @@
 
 set -eux
 
+# Download a library from c-toxcore's last nightly release. The files are missing
+# for a moment when a new one replaces it.
+nightly() {
+  curl -fL --retry 7 --retry-all-errors \
+    "https://github.com/TokTok/c-toxcore/releases/download/nightly/toxcore-nightly-$1.tar.gz"
+}
+
+# In the Nix shell, toxcore comes from c-toxcore's other/android, like in our
+# other Android apps. Take it every time, so it can't go stale.
+if [ -n "${TOXCORE_ANDROID:-}" ]; then
+  mkdir -p tools/include
+  cp -r --no-preserve=mode "$TOXCORE_ANDROID/arm64-v8a/include/tox" tools/include/
+  for arch in armeabi-v7a arm64-v8a x86 x86_64; do
+    mkdir -p "android/app/src/main/jniLibs/$arch"
+    cp --no-preserve=mode "$TOXCORE_ANDROID/$arch/shared/libtoxcore.so" "android/app/src/main/jniLibs/$arch/"
+  done
+fi
+
 if [ ! -e tools/include/tox/tox.h ]; then
   # Headers are currently from the Linux build.
   tar --strip-components=2 -C tools/include/ \
-    -zxf <(curl -L https://github.com/TokTok/c-toxcore/releases/download/nightly/toxcore-nightly-linux-x86_64.tar.gz) \
+    -zxf <(nightly linux-x86_64) \
     toxcore-linux-x86_64/include/
 fi
 
@@ -14,7 +32,7 @@ if [ "${RUNNER_OS:-}" = "Windows" ]; then
   if [ ! -e windows/vendored/libtoxcore.dll ]; then
     mkdir -p windows/vendored
     tar --strip-components=2 -C windows/vendored/ \
-      -zxf <(curl -L https://github.com/TokTok/c-toxcore/releases/download/nightly/toxcore-nightly-windows-x86_64.tar.gz) \
+      -zxf <(nightly windows-x86_64) \
       toxcore-windows-x86_64/bin/libtoxcore.dll
   fi
   exit 0
@@ -23,14 +41,14 @@ fi
 # Linux
 if [ ! -e linux/vendored/libtoxcore.so ]; then
   tar --strip-components=2 -C linux/vendored/ \
-    -zxf <(curl -L https://github.com/TokTok/c-toxcore/releases/download/nightly/toxcore-nightly-linux-x86_64.tar.gz) \
+    -zxf <(nightly linux-x86_64) \
     toxcore-linux-x86_64/lib/
 fi
 
 # macOS and iOS
 if [ ! -d ios/Tox.xcframework ]; then
   tar -C ios/ \
-    -zxf <(curl -L https://github.com/TokTok/c-toxcore/releases/download/nightly/toxcore-nightly-xcframework.tar.gz)
+    -zxf <(nightly xcframework)
 fi
 if [ ! -d macos/Tox.xcframework ]; then
   cp -R ios/Tox.xcframework macos/
@@ -41,7 +59,7 @@ for arch in armeabi-v7a arm64-v8a x86 x86_64; do
   if [ ! -e "android/app/src/main/jniLibs/$arch/libtoxcore.so" ]; then
     mkdir -p "android/app/src/main/jniLibs/$arch"
     tar --strip-components=2 -C "android/app/src/main/jniLibs/$arch/" \
-      -zxf <(curl -L "https://github.com/TokTok/c-toxcore/releases/download/nightly/toxcore-nightly-android-$arch.tar.gz") \
+      -zxf <(nightly "android-$arch") \
       "toxcore-android-$arch/lib/libtoxcore.so"
   fi
 done
