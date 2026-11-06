@@ -1,21 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:btox/calls/call_audio.dart';
 import 'package:btox/calls/call_protocol.dart';
 import 'package:btox/calls/call_video.dart';
-import 'package:btox/l10n/generated/app_localizations.dart';
+import 'package:btox/l10n/system_l10n.dart';
 import 'package:btox_call_media/btox_call_media.dart';
-import 'package:flutter/widgets.dart';
-
-/// For where there's no UI to take them from.
-AppLocalizations systemL10n() => lookupAppLocalizations(
-  basicLocaleListResolution(
-    PlatformDispatcher.instance.locales,
-    AppLocalizations.supportedLocales,
-  ),
-);
 
 final class PluginCallAudio implements CallAudio {
   StreamSubscription<Uint8List>? _frames;
@@ -30,8 +20,8 @@ final class PluginCallAudio implements CallAudio {
     required void Function() onFailed,
   }) async {
     await _cancel();
-    // Copied, as channels give bytes at any offset, which samples can't
-    // be viewed at.
+    // Copy the bytes because platform channels may return unaligned offsets
+    // that Int16List cannot view.
     _frames = BtoxCallMedia.instance.frames.listen(
       (bytes) => onFrame(Uint8List.fromList(bytes).buffer.asInt16List()),
       onError: (Object _) => onFailed(),
@@ -106,7 +96,8 @@ final class PluginCallVideo implements CallVideo {
   }
 }
 
-/// What toxav gives, unless the friend sends something else.
+/// Convert [pcm] to mono at [callSampleRate] unless already in the usual toxav
+/// format.
 Int16List monoAt(Int16List pcm, int channels, int sampleRate) {
   if (channels == 1 && sampleRate == callSampleRate) {
     return pcm;

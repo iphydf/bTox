@@ -4,17 +4,9 @@
     "@defaultContactName": {
         "description": "The default name for a contact when the name is not yet known"
     },
-    "addContact": "Zontar contato",
-    "@addContact": {
-        "description": "The text for the button to add a contact"
-    },
     "message": "Mesajo",
     "@message": {
         "description": "The text for the message field"
-    },
-    "messageInput": "Mesajo Tox",
-    "@messageInput": {
-        "description": "The placeholder text for the message input field"
     },
     "re": "Re: {message}",
     "@re": {
@@ -32,7 +24,7 @@
     },
     "defaultAddContactMessage": "Areo, A son {nick}, ndemo ciacołar nte'l bTox!",
     "@defaultAddContactMessage": {
-        "description": "The default message to send when adding a contact",
+        "description": "The default message to send when adding a friend",
         "placeholders": {
             "nick": {
                 "type": "String",
@@ -56,7 +48,7 @@
     },
     "add": "Zontar",
     "@add": {
-        "description": "The text for the button to add a contact"
+        "description": "The title of the page that adds friends and groups"
     },
     "toxIdLengthError": "Ła ga da èsar de {length} caràtari esadesimałi",
     "@toxIdLengthError": {
@@ -80,9 +72,9 @@
     "@menuSettings": {
         "description": "The text for the settings menu item"
     },
-    "nickLengthError": "El nickname el ga da gaver tra 1 e {max} caràtari",
+    "nickLengthError": "El nome el ga da gaver tra 1 e {max} caràtari",
     "@nickLengthError": {
-        "description": "The error message when the nickname is too short or too long",
+        "description": "The error message when the name of a profile is too short or too long",
         "placeholders": {
             "max": {
                 "type": "int",
@@ -100,17 +92,13 @@
             }
         }
     },
-    "profileTextFieldNick": "El nickname",
-    "@profileTextFieldNick": {
-        "description": "The text for the nickname field"
-    },
     "profileTextFieldUserStatusMessage": "Mesajo de stato",
     "@profileTextFieldUserStatusMessage": {
         "description": "The text for the status message field"
     },
-    "avatarChoose": "Sernir na foto",
+    "avatarChoose": "Zontar na foto",
     "@avatarChoose": {
-        "description": "The button that picks a picture to make the account's avatar"
+        "description": "The button that picks a picture for a profile without one"
     },
     "avatarRemove": "Cavar ła foto",
     "@avatarRemove": {
@@ -120,17 +108,9 @@
     "@avatarUnusable": {
         "description": "Shown when a picked picture can't be made the account's avatar"
     },
-    "applyChanges": "Aplicar łe muanse",
-    "@applyChanges": {
-        "description": "The text for the button to apply changes"
-    },
-    "applied": "Aplicà",
-    "@applied": {
-        "description": "The text when changes have been applied"
-    },
     "newProfile": "Novo profiło",
     "@newProfile": {
-        "description": "The title text for the create profile dialog"
+        "description": "The title of the page that creates a profile"
     },
     "create": "Far sù",
     "@create": {
@@ -144,7 +124,7 @@
     "@deleteProfile": {
         "description": "The text for the delete profile menu item"
     },
-    "deleteProfileMessage": "Sito segur de voler butar via el to profiło \"{name}\"? No se pol pì tornar indrio. Tuti i to contati e mesaji i vegnarà butài via. Varda de gaver un backup.",
+    "deleteProfileMessage": "Sto qua el buta via \"{name}\", ła so Tox ID e łe so chat da sto dispositivo. Varda de gaver un backup.",
     "@deleteProfileMessage": {
         "description": "The message to confirm the deletion of a profile",
         "placeholders": {
@@ -174,7 +154,7 @@
     },
     "copyToxId": "Copiar ła Tox ID",
     "@copyToxId": {
-        "description": "The tooltip for copying your own Tox ID"
+        "description": "The button that copies your own Tox ID"
     },
     "toxIdCopied": "Tox ID copiada",
     "@toxIdCopied": {
@@ -186,37 +166,29 @@
     },
     "logoutMessage": "{name} no ricevarà pì mesaji fin che no te ghe fa de novo el login.",
     "@logoutMessage": {
-        "description": "Asks whether to sign the current account out",
+        "description": "Asks whether to sign the profile out",
         "placeholders": {
             "name": {
                 "type": "String",
                 "example": "Alice"
             }
         }
-    },
-    "acceptFriendRequest": "Acetar ła domanda de amicisia",
-    "@acceptFriendRequest": {
-        "description": "The tooltip for accepting an incoming friend request"
-    },
-    "rejectFriendRequest": "Refudar ła domanda de amicisia",
-    "@rejectFriendRequest": {
-        "description": "The tooltip for rejecting an incoming friend request"
     },
     "online": "In łinea",
     "@online": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is online"
     },
     "offline": "Fora łinea",
     "@offline": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is offline"
     },
-    "deleteContact": "Butar via el contato",
-    "@deleteContact": {
-        "description": "The title of the dialog for deleting a contact"
+    "removeFriend": "Cavar amigo",
+    "@removeFriend": {
+        "description": "The button on a friend's page, and the title of its dialog"
     },
-    "deleteContactMessage": "Butar via \"{name}\" dai to contati?",
-    "@deleteContactMessage": {
-        "description": "The message to confirm the deletion of a contact",
+    "removeFriendMessage": "Cavar \"{name}\"? Dopo el pol mandarte n'altra domanda de amicisia.",
+    "@removeFriendMessage": {
+        "description": "The message to confirm removing a friend",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -224,9 +196,9 @@
             }
         }
     },
-    "contactDeleted": "Contato \"{name}\" butà via",
-    "@contactDeleted": {
-        "description": "The text when a contact has been deleted",
+    "friendRemoved": "Te ghe cavà \"{name}\"",
+    "@friendRemoved": {
+        "description": "The text when a friend has been removed",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -260,68 +232,88 @@
     "@profileAlreadyImported": {
         "description": "The error when importing a profile that bTox already has"
     },
-    "exportData": "Esportar i dati",
+    "exportData": "Far el backup dei profiłi",
     "@exportData": {
-        "description": "Settings entry that saves all accounts and messages to a file"
+        "description": "Settings entry that saves profiles and messages to a file"
     },
-    "exportDataHint": "Tuti i account e i mesaji, sifrài co na password",
+    "exportDataHint": "Profiłi e mesaji, sifrài co na password",
     "@exportDataHint": {
-        "description": "Explanation below the export data setting"
+        "description": "Explanation below the setting to back up profiles"
     },
-    "importData": "Inportar i dati",
+    "importData": "Inportar profiłi",
     "@importData": {
-        "description": "The setting, button and dialog title for importing a bTox export or a .tox profile file"
+        "description": "The title of the dialogs for importing a bTox backup or a .tox file"
     },
-    "importDataHint": "N'esportasion de bTox, o un profiło Tox da n'altro client",
+    "importDataHint": "Da un backup, o da un file .tox de n'altra app",
     "@importDataHint": {
-        "description": "Explanation below the import data setting"
+        "description": "Explanation below the setting to restore profiles"
     },
-    "export": "Esportar",
+    "export": "Far backup",
     "@export": {
-        "description": "Button that exports data"
+        "description": "Button that makes a backup"
     },
-    "accountsRestored": "{count, plural, =0{El backup no'l ga account novi} =1{1 account recuperà} other{{count} account recuperài}}",
+    "accountsRestored": "{count, plural, =0{El backup no'l ga profiłi novi} =1{1 profiło recuperà} other{{count} profiłi recuperài}}",
     "@accountsRestored": {
-        "description": "Shown after importing accounts from a bTox backup",
+        "description": "Shown after importing profiles from a bTox backup",
         "placeholders": {
             "count": {
                 "type": "int"
             }
         }
     },
-    "notAToxProfile": "No'l xe mìa un profiło Tox",
+    "notAToxProfile": "No'l xe mìa un file .tox o un backup de bTox",
     "@notAToxProfile": {
-        "description": "The error when the chosen file isn't a Tox profile"
+        "description": "The error when the chosen file can't be imported"
     },
-    "stayOnline": "Restar in łinea co ła app xe sarada",
+    "stayOnline": "Restar in łinea",
     "@stayOnline": {
-        "description": "The setting to keep running in the background after closing the app"
+        "description": "The choice to keep running in the background while bTox is closed"
     },
-    "stayOnlineHint": "Tien in łinea tuti i account conetùi",
+    "stayOnlineHint": "I mesaji i continua rivar par tuti i profiłi conetùi",
     "@stayOnlineHint": {
         "description": "Explains that stay online applies to every signed-in account"
     },
-    "accounts": "Account",
-    "@accounts": {
-        "description": "The menu item for signing in and managing accounts"
+    "whileClosed": "Co xe sarà",
+    "@whileClosed": {
+        "description": "The setting for what bTox does about new messages while it is closed"
     },
-    "appSettings": "App",
-    "@appSettings": {
-        "description": "The heading of the settings for the whole app"
-    },
-    "accountSettings": "Account: {name}",
-    "@accountSettings": {
-        "description": "The heading of the settings for one account",
+    "wakeThrough": "Svejar co {app}",
+    "@wakeThrough": {
+        "description": "The choice to sleep and let the home device wake bTox through a push app, named app",
         "placeholders": {
-            "name": {
+            "app": {
                 "type": "String",
-                "example": "Alice"
+                "example": "ntfy"
             }
         }
     },
-    "autoAcceptFiles": "Acetar i file in automàtico fin a",
+    "wakeThroughHint": "Dorme fin che el dispositivo de casa no ga novità",
+    "@wakeThroughHint": {
+        "description": "Explains that bTox sleeps until the home device of a linked account has news for it"
+    },
+    "onlyWhileOpen": "Soło co xe verto",
+    "@onlyWhileOpen": {
+        "description": "The choice to go offline whenever bTox is closed"
+    },
+    "onlyWhileOpenHint": "Va fora łinea co se sara",
+    "@onlyWhileOpenHint": {
+        "description": "Explains that bTox goes offline when it is closed"
+    },
+    "installPushApp": "Instała na app de push, come ntfy",
+    "@installPushApp": {
+        "description": "Shown in place of the wake choice when no push app is installed; ntfy is an app name"
+    },
+    "wakingNeedsHome": "Se pol svejar soło i profiłi che i va so n'altro dispositivo",
+    "@wakingNeedsHome": {
+        "description": "Shown in place of the wake choice when some account is not linked to a home device"
+    },
+    "profiles": "Profiłi",
+    "@profiles": {
+        "description": "The heading of the profiles in the menu, and the title of the page to log in to one"
+    },
+    "autoAcceptFiles": "Acetar i file sensa domandar",
     "@autoAcceptFiles": {
-        "description": "The setting for the largest incoming file accepted without asking"
+        "description": "The setting for the largest incoming file accepted without asking, over autoAcceptUpTo or never"
     },
     "never": "Mai",
     "@never": {
@@ -331,10 +323,6 @@
     "@acceptFile": {
         "description": "The button to receive an offered file"
     },
-    "declineFile": "Refudar",
-    "@declineFile": {
-        "description": "The button to refuse an offered file"
-    },
     "downloadFile": "Scaricar",
     "@downloadFile": {
         "description": "The button to fetch a file the account's home device holds"
@@ -343,21 +331,17 @@
     "@fileCancelled": {
         "description": "A file transfer that was declined or stopped"
     },
+    "sendAgain": "Manda de novo",
+    "@sendAgain": {
+        "description": "Button by a file of ours that was cancelled, to send it from the start"
+    },
     "filePaused": "In pausa fin che no i torna in łinea",
     "@filePaused": {
         "description": "An incoming file that stopped part way, which goes on when the sender sends it again"
     },
-    "udpEnabled": "Doparar UDP",
-    "@udpEnabled": {
-        "description": "The setting for Tox's UDP transport"
-    },
     "udpEnabledHint": "Se destivà, conetarse soło traverso i relay TCP",
     "@udpEnabledHint": {
         "description": "Explains turning off UDP"
-    },
-    "ipv6Enabled": "Doparar IPv6",
-    "@ipv6Enabled": {
-        "description": "The setting for connecting over IPv6"
     },
     "localDiscoveryEnabled": "Scoperta łocałe",
     "@localDiscoveryEnabled": {
@@ -403,7 +387,7 @@
     "@attachCamera": {
         "description": "Button to take a photo to send"
     },
-    "attachGallery": "Gałeria",
+    "attachGallery": "Foto",
     "@attachGallery": {
         "description": "Button to choose images to send"
     },
@@ -415,9 +399,9 @@
     "@attachLocation": {
         "description": "Button to send the current location"
     },
-    "linkAccount": "Cołegar un account",
-    "@linkAccount": {
-        "description": "Action to use an account that runs on another device"
+    "joinAccount": "Entrar inte un account",
+    "@joinAccount": {
+        "description": "The way to add a profile that runs on another device, and the title of its page"
     },
     "pairingLink": "Link de abinamento",
     "@pairingLink": {
@@ -430,10 +414,6 @@
     "invalidPairingLink": "'Sto chi no'l xe mìa un link de abinamento",
     "@invalidPairingLink": {
         "description": "Error when the pasted text isn't a pairing link"
-    },
-    "link": "Cołegar",
-    "@link": {
-        "description": "Button that links an account"
     },
     "linkedAccount": "Account cołegà",
     "@linkedAccount": {
@@ -462,7 +442,7 @@
     },
     "linkFailed": "No se ga podùo cołegar l'account",
     "@linkFailed": {
-        "description": "Error when a linked account couldn't be added"
+        "description": "Error when an account from another device couldn't be added"
     },
     "chats": "Chat",
     "@chats": {
@@ -516,7 +496,7 @@
     "@missedCall": {
         "description": "A call that rang here and wasn't answered"
     },
-    "callWithDuration": "{call} · {duration}",
+    "callWithDuration": "{call} ({duration})",
     "@callWithDuration": {
         "description": "A call in a chat, with how long it was",
         "placeholders": {
@@ -551,10 +531,6 @@
     "answerCall": "Respóndar",
     "@answerCall": {
         "description": "The button that answers a call"
-    },
-    "declineCall": "Refudar",
-    "@declineCall": {
-        "description": "The button that declines a call"
     },
     "hangUp": "Tacar sù",
     "@hangUp": {
@@ -602,7 +578,7 @@
     },
     "relayBotNames": "Nomi da un bot ponte",
     "@relayBotNames": {
-        "description": "The action, and its page, that shows the names a bot relays from another chat in a group chat"
+        "description": "In a group's details, and its page: shows the names that a bot relays from another chat"
     },
     "stopRelayBotNames": "No mostrar pì i nomi dal bot ponte",
     "@stopRelayBotNames": {
@@ -620,13 +596,25 @@
     "@callsNotAvailable": {
         "description": "Shown on the Calls tab of a linked account while its home device is offline, or doesn't connect calls to its devices"
     },
-    "notImplemented": "Gnancora disponìbiłe",
-    "@notImplemented": {
-        "description": "Shown for a menu item that doesn't work yet"
-    },
     "openLinkFailed": "Nisuna app ła pol vèrzar 'sto link",
     "@openLinkFailed": {
         "description": "Shown when tapping a link in a message opens nothing"
+    },
+    "openFileFailed": "Nisuna app ła pol vèrzar 'sto file",
+    "@openFileFailed": {
+        "description": "Shown when tapping a file in a chat opens nothing"
+    },
+    "typing": "Drio scrìvar…",
+    "@typing": {
+        "description": "Under the name of a friend who is typing"
+    },
+    "typingIndicators": "Indicadori de scritura",
+    "@typingIndicators": {
+        "description": "Setting that shows friends typing, and shows them when you type"
+    },
+    "typingIndicatorsHint": "Te vedi quando i to amighi i scrive, e lori i vede quando te scrivi",
+    "@typingIndicatorsHint": {
+        "description": "Under the typing indicators setting"
     },
     "reply": "Respóndar",
     "@reply": {
@@ -638,11 +626,11 @@
     },
     "chatDetails": "Detaji de ła chat",
     "@chatDetails": {
-        "description": "The tooltip of a chat's title, which opens who the chat is with"
+        "description": "The tooltip of the button in a chat that opens who the chat is with"
     },
     "chatMembers": "{count, plural, =1{1 menbro} other{{count} menbri}}",
     "@chatMembers": {
-        "description": "The heading of the people in a group or conference, counting yourself",
+        "description": "How many people are in a group or conference, counting yourself",
         "placeholders": {
             "count": {
                 "type": "int"
@@ -784,6 +772,7 @@
         "description": "On a message's details, when ours was sent"
     },
     "messageSending": "Drio mandar",
+    "messageNotSent": "No mandà",
     "@messageSending": {
         "description": "On a message's details, in place of messageSent while ours waits to go"
     },
@@ -879,27 +868,17 @@
     "@draftLabel": {
         "description": "Before what is being written in a chat, as the chat list shows it"
     },
-    "messageV3": "ID dei mesaji TRIfA",
-    "@messageV3": {
-        "description": "Setting to read the ID TRIfA adds to its messages"
+    "hideAfterZero": "Scondar dopo un byte zero",
+    "@hideAfterZero": {
+        "description": "Setting to show a friend's message only up to its first zero byte"
     },
-    "messageV3Hint": "Sconde l'ID che TRIfA el zonta ai mesaji, e el mostra na volta soła un mesajo che'l manda de novo",
-    "@messageV3Hint": {
-        "description": "What reading TRIfA's message IDs does"
-    },
-    "titleWithAccount": "bTox ({name})",
-    "@titleWithAccount": {
-        "description": "The title of the chat list, with the account it shows",
-        "placeholders": {
-            "name": {
-                "type": "String",
-                "example": "Alice"
-            }
-        }
+    "hideAfterZeroHint": "Mostra el resto del mesajo come \"\\0[12 bytes]\"",
+    "@hideAfterZeroHint": {
+        "description": "What hiding the data after a message's first zero byte does"
     },
     "deleteChatToo": "Butar via anca i to mesaji e file co łori, par senpre",
     "@deleteChatToo": {
-        "description": "Option when deleting a contact to delete the chat with them too"
+        "description": "Option when removing a friend to delete the chat with them too"
     },
     "profileDeleteFailed": "No se ga podùo butar via el profiło \"{name}\"",
     "@profileDeleteFailed": {
@@ -957,11 +936,11 @@
     "@merge": {
         "description": "Button that merges the chats"
     },
-    "exported": "Dati esportài",
+    "exported": "Backup salvà",
     "@exported": {
         "description": "Shown when the backup was saved"
     },
-    "exportFailed": "No se ga podùo esportar i dati",
+    "exportFailed": "No se ga podùo far el backup",
     "@exportFailed": {
         "description": "Error when the backup couldn't be made or saved"
     },
@@ -983,15 +962,11 @@
     },
     "ownToxIdError": "'Sta chi ła xe ła to Tox ID",
     "@ownToxIdError": {
-        "description": "Error when adding your own Tox ID as a contact"
-    },
-    "addContactFailed": "No se ga podùo zontar el contato",
-    "@addContactFailed": {
-        "description": "Error when a contact couldn't be saved"
+        "description": "Error when adding your own Tox ID as a friend"
     },
     "chatClosed": "No te pol pì mandar mesaji a 'sta chat",
     "@chatClosed": {
-        "description": "Shown in place of the message input for a deleted contact or a group left"
+        "description": "Shown in place of the message input for a removed friend or a group left"
     },
     "friendRequest": "Domanda de amicisia",
     "@friendRequest": {
@@ -1022,13 +997,13 @@
             }
         }
     },
-    "joinInvite": "Entrar",
-    "@joinInvite": {
-        "description": "The button that joins the chat of an invite"
+    "join": "Entrar",
+    "@join": {
+        "description": "The button that joins a group, or an account of another device"
     },
-    "declineInvite": "Refudar",
-    "@declineInvite": {
-        "description": "The button that declines an invite to a chat"
+    "decline": "Refudar",
+    "@decline": {
+        "description": "The button that declines a call, a file, a friend request or an invite"
     },
     "joiningInvite": "Drio entrar…",
     "@joiningInvite": {
@@ -1054,7 +1029,7 @@
     "@retryInvite": {
         "description": "The button that tries joining the chat of an invite again"
     },
-    "chatInAccount": "{chat} · {account}",
+    "chatInAccount": "{chat} ({account})",
     "@chatInAccount": {
         "description": "Title of a chat's notification while several accounts are signed in: the chat, then the account it's in",
         "placeholders": {
@@ -1074,8 +1049,182 @@
     "@noChats": {
         "description": "Shown on the Chats tab when there are no chats"
     },
-    "noChatsHint": "Zonta un contato col boton + par scuminsiar a ciacołar",
+    "noChatsHint": "Zonta un amigo co ła so Tox ID o condividi ła tua",
     "@noChatsHint": {
         "description": "How to start a first chat, under noChats"
-    }
+    },
+    "messagePrivately": "Scrivi in privà",
+    "@messagePrivately": {
+        "description": "Menu item by a group member to write to them alone"
+    },
+    "privately": "in privà",
+    "@privately": {
+        "description": "After a group member's name, over a message they sent to you alone"
+    },
+    "privatelyTo": "In privà a {name}",
+    "@privatelyTo": {
+        "description": "Over a message of yours to one group member alone, and over the input while writing one",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "messageEveryone": "Scrivi a tuti",
+    "@messageEveryone": {
+        "description": "Tooltip of the button that ends writing to one group member alone"
+    },
+    "privateRecipientLeft": "{name} el ga lasà el grupo, cuindi no xe stà mandà gnente",
+    "@privateRecipientLeft": {
+        "description": "When a message to one group member alone can't go, as they left",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "startGroup": "Scuminsiar un grupo",
+    "@startGroup": {
+        "description": "The heading of what starts a new group or conference"
+    },
+    "joinGroup": "Entra in un grupo publico",
+    "@joinGroup": {
+        "description": "The heading of what joins a public group by its chat ID"
+    },
+    "privateGroup": "Grupo privà",
+    "@privateGroup": {
+        "description": "A group only those invited can join"
+    },
+    "publicGroup": "Grupo publico",
+    "@publicGroup": {
+        "description": "A group anyone with its chat ID can join"
+    },
+    "conference": "Conferensa",
+    "@conference": {
+        "description": "The older kind of Tox group chat"
+    },
+    "groupName": "Nome",
+    "@groupName": {
+        "description": "Label of a new group's name field"
+    },
+    "groupNameEmpty": "Un grupo el ga bisogno de un nome",
+    "@groupNameEmpty": {
+        "description": "Under an empty group name field"
+    },
+    "groupNameTooLong": "Sto nome el xe massa longo",
+    "@groupNameTooLong": {
+        "description": "Under a group name longer than Tox takes"
+    },
+    "chatId": "ID de la chat",
+    "@chatId": {
+        "description": "Label of the field for a public group's chat ID"
+    },
+    "chatIdInvalid": "Un ID de chat el ga 64 caràtari esadesimałi",
+    "@chatIdInvalid": {
+        "description": "Under a chat ID field holding something else"
+    },
+    "groupPassword": "Password",
+    "@groupPassword": {
+        "description": "Label of the field for a group's password"
+    },
+    "groupPasswordTooLong": "Sta password ła xe massa longa",
+    "@groupPasswordTooLong": {
+        "description": "Under a group password longer than Tox takes"
+    },
+    "inviteFriends": "Invita amighi",
+    "@inviteFriends": {
+        "description": "In a group's details, and the title of the list of friends to invite"
+    },
+    "noFriendsOnline": "Nisun amigo in linea",
+    "@noFriendsOnline": {
+        "description": "In the list of friends to invite to a group, when none are online"
+    },
+    "invitedFriend": "{name} invità",
+    "@invitedFriend": {
+        "description": "After inviting a friend to a group",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "leaveChat": "Ndar fora da ła chat",
+    "leaveChatMessage": "Ndar fora da \"{name}\"? No te riçevarà pì i so mesaji.",
+    "leave": "Ndar fora",
+    "chatLeft": "Te si ndà fora da \"{name}\"",
+    "memberJoined": "{name} el xe entrà in ła chat",
+    "memberLeft": "{name} el ga lasà ła chat",
+    "memberRenamed": "{old} deso el se ciama {name}",
+    "topicSet": "{name} el ga canbià el tema in \"{topic}\"",
+    "topicSetBySomeone": "El tema deso el xe \"{topic}\"",
+    "titleSet": "{name} el ga canbià el nome de ła chat in \"{title}\"",
+    "titleSetBySomeone": "Ła chat deso ła se ciama \"{title}\"",
+    "memberKicked": "{name} el ga cavà {member}",
+    "memberKickedBySomeone": "{member} el xe stà cavà",
+    "memberRole": "{name} el ga fato {member} {role, select, founder{fondador} moderator{moderador} observer{osarvador} other{menbro}}",
+    "memberRoleBySomeone": "{member} deso el xe {role, select, founder{fondador} moderator{moderador} observer{osarvador} other{menbro}}",
+    "membersJoined": "{people, select, one{{names} el xe entrà in ła chat} other{{names} i xe entrài in ła chat}}",
+    "membersLeft": "{people, select, one{{names} el ga lasà ła chat} other{{names} i ga lasà ła chat}}",
+    "namesTwo": "{first} e {second}",
+    "namesThree": "{first}, {second} e {third}",
+    "namesMore": "{first}, {second} e altri {count}",
+    "groupTopic": "Tema",
+    "topicTooLong": "Sto tema el xe massa longo",
+    "groupSettings": "Asestasion del grupo",
+    "privateGroupHint": "Pol entrar soło i amighi che te inviti",
+    "publicGroupHint": "Chi che gabia l'ID de la chat el pol entrar",
+    "topicLock": "Bloca el tema",
+    "topicLockHint": "Soło i moderadori i pol canbiarlo",
+    "whoCanSpeak": "Chi che pol mandar mesaji",
+    "voiceEveryone": "Tuti fora che i osarvadori",
+    "voiceModerators": "I moderadori e ti",
+    "voiceFounder": "Soło ti",
+    "peerLimit": "Lìmite de menbri",
+    "peerLimitInvalid": "Meti un nùmaro da 1 a {max}",
+    "groupPasswordOn": "Ghe vol par entrar",
+    "groupPasswordOff": "Nisuna",
+    "groupPasswordEmptyForNone": "Łasa vodo par nisuna",
+    "makeModerator": "Fa moderador",
+    "makeUser": "Fa menbro normałe",
+    "makeObserver": "Fa osarvador (pol soło łèzar)",
+    "removeMember": "Cava dal grupo",
+    "removeMemberMessage": "Cavar \"{name}\" dal grupo?",
+    "remove": "Cava",
+    "chatIdCopied": "ID de la chat copià",
+    "autoAcceptUpTo": "Fin a {size}",
+    "accountDevices": "Dispositivi",
+    "thisDevice": "Sto dispositivo",
+    "homeDevice": "Dispositivo de casa",
+    "lastOnline": "Ultima volta in łinea {time}",
+    "deviceOnHost": "{app} so {host}",
+    "me": "Mi",
+    "addProfile": "Zontar un profiło",
+    "createNewProfile": "Crear un profiło novo",
+    "importFileOrBackup": "Inportar un file .tox o un backup",
+    "joinAccountHint": "Sincronisar łe chat da n'altro dispositivo",
+    "loggedOut": "Logout fato",
+    "avatarChange": "Canbiar foto",
+    "toxIdHint": "I amighi i te zonta co questa. Te połi condivìdarla sensa pericoło.",
+    "addFriendOrGroup": "Zontar un amigo o un grupo",
+    "addFriend": "Zontar un amigo",
+    "theirToxId": "Ła so Tox ID",
+    "sendFriendRequest": "Manda ła domanda de amicisia",
+    "orGiveThemYours": "O daghe ła tua",
+    "acceptRequest": "Acetar",
+    "start": "Scuminsia",
+    "conferenceHint": "Par amighi co app sensa grupi",
+    "notifications": "Notìfiche",
+    "files": "File",
+    "backup": "Backup",
+    "restoreProfiles": "Recuperar profiłi",
+    "chatsFor": "Chat de {name}",
+    "networkFor": "Rede de {name}",
+    "proxyRejected": "No se pol doparar el proxy {proxy}",
+    "proxyUnreachable": "No se riva al proxy {proxy}",
+    "onlineOf": "In łinea: {online} de {count}",
+    "sayHello": "Saluda {name}",
+    "noMessages": "Gnancora gnente mesaji",
+    "withVideo": "Co video",
+    "seeAll": "Varda tuti ({count})",
+    "profileTextFieldNick": "Nome"
 }

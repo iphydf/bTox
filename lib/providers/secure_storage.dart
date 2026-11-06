@@ -13,7 +13,7 @@ part 'secure_storage.g.dart';
 const _logger = Logger(['SecureStorage']);
 
 const _storage = FlutterSecureStorage(
-  // Resetting would replace the key, and the database couldn't be opened.
+  // Resetting would replace the key and prevent opening the database.
   aOptions: AndroidOptions(resetOnError: false),
   // The background service may need the key while the phone is locked.
   iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
@@ -27,7 +27,8 @@ Future<String> databaseKey(Ref ref) async {
   if (AnyPlatform.instance.isWeb) {
     return '';
   }
-  // Whichever holds the key keeps it, so bTox never switches and loses it.
+  // Prefer an existing key in either storage backend so bTox never switches and
+  // loses it.
   if (await readDatabaseKeyFile() case final key?) {
     return key;
   }

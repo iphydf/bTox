@@ -1,14 +1,8 @@
 import 'dart:convert';
-// The analyzer resolves ToxLibrary's conditional export to the stub.
-// ignore_for_file: argument_type_not_assignable
-
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/generated/toxcore.ffi.dart' as gen;
-import 'package:btox/ffi/tox_library.ffi.dart' as tox_lib;
-import 'package:btox/ffi/toxcore.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
@@ -24,11 +18,15 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toxcore/ffi/generated/toxcore.ffi.dart' as gen;
+import 'package:toxcore/ffi/tox_library.ffi.dart' as tox_lib;
+import 'package:toxcore/ffi/toxcore.dart';
+import 'package:toxcore/tox.dart' hide Connection;
 
 PublicKey _key(int n) => PublicKey(Uint8List.fromList(List.filled(32, n)));
 
-/// An account with a friend who sent two messages, the first one read, and
-/// the chat being unmuted.
+/// Add an account with a friend who sent two messages. The first message is
+/// read; an unmute intent is pending.
 Future<Id<Profiles>> _addAccount(Database db, String name, int key) async {
   final settings = ProfileSettings(nickname: name, statusMessage: '');
   final id = await db.addProfile(
@@ -46,7 +44,7 @@ Future<Id<Profiles>> _addAccount(Database db, String name, int key) async {
   Received said(String text) => Received(
     sender: "$name's friend",
     message: utf8.encode(text),
-    kind: Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+    kind: MessageType.normal,
   );
   account
     ..add(account.account, time, WantFriend(pk: friend))
@@ -171,10 +169,32 @@ void main() {
     );
   });
 
+  test("leaves out how this phone is woken, which another can't use", () async {
+    await source.updateAppSettings(
+      AppSettingsCompanion(
+        whileClosed: const Value(WhileClosed.wake),
+        pushApp: const Value('io.heckel.ntfy'),
+        pushUrl: const Value('https://push.example/up/abc'),
+        pushKey: Value(Uint8List(65)),
+        pushAuth: Value(Uint8List(16)),
+      ),
+    );
+    await restoreBackup(target, await backup({alice}), {alice.value});
+    final settings = await target.watchAppSettings().first;
+    expect(settings.whileClosed, WhileClosed.stayOnline);
+    expect([
+      settings.pushApp,
+      settings.pushUrl,
+      settings.pushKey,
+      settings.pushAuth,
+    ], everyElement(isNull));
+  });
+
   test('exports every table', () async {
     expect({
       ...(await backup()).tables.keys,
       'live_facts',
+      'pushes',
     }, unorderedEquals(source.allTables.map((t) => t.actualTableName)));
   });
 

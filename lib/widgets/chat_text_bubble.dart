@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 const _kCorner = Radius.circular(20);
-// Where a bubble joins the next in its run.
+// Corner radius where a bubble joins another in the same run.
 const _kJoinedCorner = Radius.circular(4);
 
-/// A bubble's corners: those on its author's side are small where it joins
-/// the bubble above or below.
+/// Compute corner radii for a bubble. Corners on the author side are small when
+/// joining a bubble above or below.
 BorderRadius bubbleCorners({
   required bool mine,
   bool joinsAbove = false,
@@ -30,16 +30,16 @@ BorderRadius bubbleCorners({
 
 const _kPadding = EdgeInsets.symmetric(vertical: 6, horizontal: 12);
 
-/// The same size as [footer], unseen: room for it where the real one shows.
+/// Return an invisible copy of [footer] to reserve space for the real footer.
 Widget footerSpace(Widget footer) => Opacity(opacity: 0, child: footer);
 
 final class ChatTextBubble extends StatelessWidget {
   final BorderRadius corners;
   final Color color;
-  // Above the content, such as who wrote it.
+  // Optional widget above the content (e.g. the sender name).
   final Widget? header;
-  // In the bottom corner, below the content unless it made room itself, as
-  // text does at the end of its last line.
+  // Placed in the bottom corner below the content unless the content reserves
+  // space (like text on the last line).
   final Widget? footer;
   final bool contentHasFooterSpace;
   final Widget child;

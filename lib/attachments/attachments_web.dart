@@ -11,20 +11,25 @@ const filesSupported = false;
 Future<String> attachmentsDirectory() async => '';
 
 Future<FileContent> saveAttachment(String directory, XFile file) =>
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
+
+Future<FileContent> savePicture(String directory, XFile file) =>
+    throw UnsupportedError('Attachments are not supported on the web');
 
 Future<FileContent> savePictureAsQoi(String directory, XFile file) =>
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
 
 Future<FileContent> copyAttachment(String directory, FileContent file) =>
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
 
 Future<void> deleteAttachment(String path) async {}
 
 bool attachmentExists(String path) => false;
 
+Future<bool> openAttachment(String path, String name) async => false;
+
 Future<BlobId> blobOf(String path) =>
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
 
 Widget? imagePreview(String path, {required int size}) => null;
 
@@ -32,15 +37,15 @@ Widget picture(String path) => const SizedBox.shrink();
 
 final class Attachment {
   Attachment.create(String path) {
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
   }
 
   Attachment.open(String path) {
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
   }
 
   Attachment.resume(String path) {
-    throw UnsupportedError('No attachments on the web');
+    throw UnsupportedError('Attachments are not supported on the web');
   }
 
   int get length => throw UnimplementedError();

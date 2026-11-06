@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Leaves swipes that start where the system takes them to the system:
-/// horizontal ones at the sides, as Android's back gesture, and any at the
-/// bottom, as going home or to another app. The app would otherwise see them
-/// begin, and scroll a little before the system takes over. Taps there, and
-/// vertical drags at the sides, still reach the app.
+/// Let the system handle swipes starting in system gesture insets: horizontal
+/// swipes at the sides (like Android back) and any swipe at the bottom (like
+/// home or app switching). Without this, the app would see the swipe begin and
+/// scroll slightly before the system takes over. Taps in those areas and
+/// vertical drags at the sides still reach the app.
 Widget leaveSystemSwipes(BuildContext context, Widget? child) {
   final insets = MediaQuery.systemGestureInsetsOf(context);
   Widget zone({bool vertical = false}) => GestureDetector(

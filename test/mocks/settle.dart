@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Lets the database and the background work it starts run in real time,
-/// which they don't in the test's fake async zone, drawing as they go, until
-/// [until] holds. Without it, lets what's pending finish.
+/// Run database and background work in real time (outside the fake async test
+/// zone) and pump frames until [until] returns true. If [until] is null, wait a
+/// few cycles for pending work to finish.
 Future<void> settle(
   WidgetTester tester, {
   FutureOr<bool> Function()? until,

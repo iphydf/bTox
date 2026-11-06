@@ -2,6 +2,7 @@ import 'package:btox/db/database.dart';
 import 'package:btox/db/shared.dart';
 import 'package:btox/logger.dart';
 import 'package:btox/platform/any_platform.dart';
+import 'package:btox/providers/attachments.dart';
 import 'package:btox/providers/secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -40,6 +41,9 @@ Future<Database> hostedDatabase(Ref ref) async {
     await db.close();
     await unhostDatabase();
   });
+  if (AnyPlatform.instance.isIOS) {
+    await db.moveFiles(await ref.read(attachmentsDirectoryProvider.future));
+  }
   _logger.d('Database opened: schema version ${db.schemaVersion}');
   return db;
 }

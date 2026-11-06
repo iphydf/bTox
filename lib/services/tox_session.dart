@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:btox/api/toxcore/tox.dart';
-import 'package:btox/ffi/toxcore.dart' as ffi;
 import 'package:btox/models/connection_status.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/id.dart';
@@ -11,6 +9,7 @@ import 'package:btox/providers/proxy_client.dart';
 import 'package:btox/providers/tox.dart';
 import 'package:btox/services/tox_sync.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:toxcore/tox.dart';
 
 part 'tox_session.g.dart';
 
@@ -32,22 +31,23 @@ Map<Id<Profiles>, ConnectionStatus> toxSessions(Ref ref) => {
     ),
 };
 
-/// How long to wait for a connection before checking the proxy.
+/// Time to wait for a connection before checking the proxy.
 @Riverpod(keepAlive: true)
 Duration proxyCheckDelay(Ref ref) => const Duration(seconds: 20);
 
 const _proxyErrors = {
-  ffi.Tox_Err_New.TOX_ERR_NEW_PROXY_BAD_TYPE,
-  ffi.Tox_Err_New.TOX_ERR_NEW_PROXY_BAD_HOST,
-  ffi.Tox_Err_New.TOX_ERR_NEW_PROXY_BAD_PORT,
-  ffi.Tox_Err_New.TOX_ERR_NEW_PROXY_NOT_FOUND,
+  NewError.proxyBadType,
+  NewError.proxyBadHost,
+  NewError.proxyBadPort,
+  NewError.proxyNotFound,
 };
 
 @riverpod
 class SelfConnectionStatus extends _$SelfConnectionStatus {
   Timer? _proxyCheck;
   ToxSync? _sync;
-  StreamSubscription<ffi.Tox_Connection>? _changes;
+  StreamSubscription<Connection>? _changes;
+  StreamSubscription<bool>? _caughtUpChanges;
 
   @override
   ConnectionStatus build(
@@ -61,6 +61,7 @@ class SelfConnectionStatus extends _$SelfConnectionStatus {
     ref.onDispose(() {
       _proxyCheck?.cancel();
       _changes?.cancel();
+      _caughtUpChanges?.cancel();
     });
 
     // Toxcore doesn't tell us when it can't reach the proxy.
@@ -79,25 +80,31 @@ class SelfConnectionStatus extends _$SelfConnectionStatus {
       }
     }
 
-    void connected(ffi.Tox_Connection connection) {
+    void connected(Connection connection) {
       state = state.copyWith(connection: connection, proxyProblem: null);
       if (!state.online) {
         checkProxyLater();
       }
     }
 
-    // The connection of the Tox that [sync] runs, from now on.
-    ffi.Tox_Connection follow(ToxSync sync) {
+    // The connection of the Tox that [sync] runs from now on. We also follow
+    // whether the account has caught up.
+    Connection follow(ToxSync sync) {
       _sync = sync;
       _changes?.cancel();
       _changes = sync.connectionChanges.listen(connected);
+      _caughtUpChanges?.cancel();
+      _caughtUpChanges = sync.caughtUpChanges.listen(
+        (caughtUp) => state = state.copyWith(caughtUp: caughtUp),
+      );
       return sync.connection;
     }
 
     // Failing to start Tox is retried, so it never reaches the sync.
     ref.listen(toxProvider(secretKey, nospam), (_, next) {
-      if (next.error case ApiException(:final error)
-          when _proxyErrors.contains(error)) {
+      if (next.error case ApiException(
+        :final error,
+      ) when _proxyErrors.contains(error)) {
         state = state.copyWith(proxyProblem: ProxyProblem.rejected);
       }
     });
@@ -107,15 +114,18 @@ class SelfConnectionStatus extends _$SelfConnectionStatus {
     ) {
       if (next case AsyncData(value: final sync) when sync != _sync) {
         connected(follow(sync));
+        state = state.copyWith(caughtUp: sync.caughtUp);
       }
     });
 
     checkProxyLater();
+    final current = switch (sync.read()) {
+      AsyncData(value: final sync) => sync,
+      _ => null,
+    };
     return ConnectionStatus(
-      connection: switch (sync.read()) {
-        AsyncData(value: final sync) => follow(sync),
-        _ => ffi.Tox_Connection.TOX_CONNECTION_NONE,
-      },
+      connection: current == null ? Connection.none : follow(current),
+      caughtUp: current?.caughtUp ?? false,
       proxy: usesProxy ? '${network.proxyHost}:${network.proxyPort}' : '',
     );
   }

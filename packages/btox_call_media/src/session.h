@@ -1,5 +1,7 @@
-/* The system's part of a call's audio: on iOS, the audio session and its
- * routes. */
+/*
+ * Platform-specific call audio integration. On iOS, this manages the audio
+ * session and routes.
+ */
 #ifndef BTOX_SESSION_H
 #define BTOX_SESSION_H
 
@@ -19,7 +21,7 @@
 extern "C" {
 #endif
 
-/* Before the call's audio starts. [on_routes] hears where it goes. */
+/* Call before starting call audio. [on_routes] receives audio route updates. */
 bool btox_session_start(bool speaker, btox_routes_cb *on_routes);
 
 void btox_session_set_route(Btox_Route route);

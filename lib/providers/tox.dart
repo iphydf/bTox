@@ -1,19 +1,20 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:btox/api/toxcore/tox.dart';
-import 'package:btox/api/toxcore/tox_events.dart';
-import 'package:btox/api/toxcore/tox_options.dart';
-import 'package:btox/ffi/tox_library.dart' as ffi;
-import 'package:btox/ffi/toxcore.dart' as ffi;
 import 'package:btox/logger.dart';
 import 'package:btox/models/bootstrap_nodes.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/providers/bootstrap_nodes.dart';
 import 'package:btox/providers/profiles.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:btox/providers/resolve_host.dart';
+import 'package:btox/providers/tox_library.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:toxcore/ffi/toxcore.dart' as ffi show Toxcore;
+import 'package:toxcore/tox.dart';
+import 'package:toxcore/tox_events.dart';
+import 'package:toxcore/tox_options.dart';
 
 part 'tox.g.dart';
 
@@ -31,43 +32,48 @@ Future<Tox> tox(Ref ref, SecretKey secretKey, ToxAddressNospam nospam) async {
   }
 
   _logger.d('Creating Tox instance with nospam $nospam');
-  // Toxcore only sends TCP through the proxy.
+  // Disable UDP and local discovery because Toxcore only proxies TCP.
   final options = ToxOptions(
     ipv6Enabled: network.ipv6Enabled,
     udpEnabled: network.udpEnabled && !network.usesProxy,
     localDiscoveryEnabled: network.localDiscoveryEnabled && !network.usesProxy,
     proxyType: switch (network.proxyType) {
-      ProxyType.none => ffi.Tox_Proxy_Type.TOX_PROXY_TYPE_NONE,
-      ProxyType.http => ffi.Tox_Proxy_Type.TOX_PROXY_TYPE_HTTP,
-      ProxyType.socks5 => ffi.Tox_Proxy_Type.TOX_PROXY_TYPE_SOCKS5,
+      ProxyType.none => OptionsProxyType.none,
+      ProxyType.http => OptionsProxyType.http,
+      ProxyType.socks5 => OptionsProxyType.socks5,
     },
     proxyHost: network.proxyHost,
-    proxyPort: network.proxyPort,
+    proxyPort: Port(network.proxyPort),
     savedata: secretKey.bytes,
-    savedataType: ffi.Tox_Savedata_Type.TOX_SAVEDATA_TYPE_SECRET_KEY,
+    savedataType: OptionsSavedataType.secretKey,
   );
 
-  final tox = ffi.Toxcore(await ref.read(ffi.toxFfiProvider.future), options);
+  final tox = ffi.Toxcore(await ref.read(toxFfiProvider.future), options);
   ref.onDispose(tox.kill);
   tox.selfSetNospam(nospam.value);
   _logger.d('Tox instance created: ${tox.selfGetAddress()}');
   return tox;
 }
 
+/// Generate a new Tox identity with a random nospam value.
 @riverpod
-Future<(SecretKey, PublicKey)> newKeyPair(Ref ref) async {
-  // Offline, since only the key is needed.
+Future<(SecretKey, PublicKey, ToxAddressNospam)> newIdentity(Ref ref) async {
+  // Keep Tox offline because we only need a fresh key pair and nospam.
   const options = ToxOptions(udpEnabled: false, localDiscoveryEnabled: false);
-  final tox = ffi.Toxcore(await ref.read(ffi.toxFfiProvider.future), options);
+  final tox = ffi.Toxcore(await ref.read(toxFfiProvider.future), options);
   try {
-    return (tox.selfGetSecretKey(), tox.selfGetPublicKey());
+    return (
+      tox.selfGetSecretKey(),
+      tox.selfGetPublicKey(),
+      ToxAddressNospam(tox.selfGetNospam()),
+    );
   } finally {
     tox.kill();
   }
 }
 
-// Toxcore drops relays it can't reach, so after a network drop it has none
-// left and stays offline until it gets new ones.
+// Toxcore drops unreachable relays. After a network outage, it has none left
+// and stays offline until we bootstrap new relays.
 const _rebootstrapInterval = Duration(seconds: 30);
 
 /// Bootstraps [tox] and gives [handle] its events in order, until Tox is
@@ -83,23 +89,26 @@ void runTox(
   var disposed = false;
   ref.onDispose(() => disposed = true);
 
-  List<BootstrapNode>? nodes;
+  final nodes = ref.read(bootstrapNodesProvider).nodes;
   final sinceBootstrap = Stopwatch();
+  var bootstrapping = false;
   void bootstrap() {
-    if (nodes case final nodes?) {
-      _bootstrap(tox, nodes, network);
-      sinceBootstrap
-        ..reset()
-        ..start();
-    }
+    bootstrapping = true;
+    sinceBootstrap
+      ..reset()
+      ..start();
+    _logger.unawaited(
+      'bootstrap Tox',
+      _bootstrap(
+        tox,
+        nodes,
+        network,
+        () => !disposed && tox.isAlive,
+      ).whenComplete(() => bootstrapping = false),
+    );
   }
 
-  ref.listen(bootstrapNodesProvider(network), (_, next) {
-    if (next.value case final list?) {
-      nodes = list.nodes;
-      bootstrap();
-    }
-  }, fireImmediately: true);
+  bootstrap();
 
   Future<void> iterate() async {
     while (!disposed && tox.isAlive) {
@@ -107,8 +116,8 @@ void runTox(
       try {
         events = tox.iterate();
       } on Object catch (e, stackTrace) {
-        // Such as a friend's event this can't read: the round's events are
-        // lost, but Tox goes on.
+        // If an event fails to decode, we drop the events from this iteration
+        // and continue running.
         _logger.e('Failed to read Tox events: $e', stackTrace);
         events = const [];
       }
@@ -116,16 +125,18 @@ void runTox(
         if (event is ToxEventDhtNodesResponse) {
           continue;
         }
-        _logger.d('Tox event: $event');
+        // Release builds don't log message contents.
+        final described = kDebugMode ? '$event' : '${event.runtimeType}';
+        _logger.d('Tox event: $described');
         try {
           handle(event);
         } on Object catch (e, stackTrace) {
-          _logger.e('Failed to handle $event: $e', stackTrace);
+          _logger.e('Failed to handle $described: $e', stackTrace);
         }
       }
       if (tox.isAlive &&
-          tox.selfGetConnectionStatus() ==
-              ffi.Tox_Connection.TOX_CONNECTION_NONE &&
+          !bootstrapping &&
+          tox.selfGetConnectionStatus() == Connection.none &&
           sinceBootstrap.elapsed >= rebootstrapInterval) {
         bootstrap();
       }
@@ -139,18 +150,19 @@ void runTox(
 // How many nodes Tox starts from.
 const _bootstrapNodes = 8;
 
-// What the node list says for an address a node doesn't have.
+// Placeholder values the node list uses for a missing address.
 const _noAddress = {'', '-', 'NONE'};
 
-/// The nodes to start from: those the list last reached first, and in a
-/// different order each time, so a few that are down can't take every place.
+/// Select bootstrap nodes to try, putting nodes reached on the last TCP check
+/// first. We shuffle both groups so a few offline nodes cannot fill all slots.
 @visibleForTesting
 List<BootstrapNode> bootstrapNodesToUse(
   List<BootstrapNode> nodes,
   NetworkSettings network, [
   Random? random,
 ]) {
-  // Toxcore would resolve hostnames itself, outside the proxy.
+  // Require IPv4 addresses when proxied because we resolve hostnames
+  // directly.
   final usable =
       nodes
           .where(
@@ -167,15 +179,32 @@ List<BootstrapNode> bootstrapNodesToUse(
   ].take(_bootstrapNodes).toList(growable: false);
 }
 
-void _bootstrap(Tox tox, List<BootstrapNode> nodes, NetworkSettings network) {
+Future<void> _bootstrap(
+  Tox tox,
+  List<BootstrapNode> nodes,
+  NetworkSettings network,
+  bool Function() alive,
+) async {
   final selected = bootstrapNodesToUse(nodes, network);
   _logger.d('Got ${nodes.length} bootstrap nodes; using ${selected.length}');
-  for (final node in selected) {
-    try {
-      tox.bootstrap(node.ipv4, node.port, node.publicKey);
-      tox.addTcpRelay(node.ipv4, node.tcpPorts.first, node.publicKey);
-    } on ApiException catch (e) {
-      _logger.w('Failed to bootstrap from ${node.ipv4}: $e');
-    }
-  }
+  await Future.wait(
+    selected.map((node) async {
+      final address = _ipv4.hasMatch(node.ipv4)
+          ? node.ipv4
+          : await resolveHost(node.ipv4);
+      if (address == null) {
+        _logger.w('Failed to look up ${node.ipv4}');
+        return;
+      }
+      if (!alive()) {
+        return;
+      }
+      try {
+        tox.bootstrap(address, Port(node.port), node.publicKey);
+        tox.addTcpRelay(address, Port(node.tcpPorts.first), node.publicKey);
+      } on ApiException catch (e) {
+        _logger.w('Failed to bootstrap from ${node.ipv4}: $e');
+      }
+    }),
+  );
 }

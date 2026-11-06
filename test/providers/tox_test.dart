@@ -1,17 +1,11 @@
-// The analyzer resolves ToxLibrary's conditional export to the stub.
-// ignore_for_file: argument_type_not_assignable
-
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show Locale;
 
-import 'package:btox/api/toxcore/tox.dart';
-import 'package:btox/api/toxcore/tox_events.dart';
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/generated/toxcore.ffi.dart' as gen;
-import 'package:btox/ffi/tox_library.ffi.dart' as tox_lib;
-import 'package:btox/ffi/toxcore.dart' as ffi;
+import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/models/bootstrap_nodes.dart';
 import 'package:btox/models/connection_status.dart';
 import 'package:btox/models/crypto.dart';
@@ -20,17 +14,24 @@ import 'package:btox/providers/bootstrap_nodes.dart';
 import 'package:btox/providers/database.dart';
 import 'package:btox/providers/profiles.dart';
 import 'package:btox/providers/tox.dart';
+import 'package:btox/providers/tox_library.dart';
 import 'package:btox/services/tox_session.dart';
 import 'package:drift/native.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/misc.dart' show Override;
 import 'package:riverpod/riverpod.dart';
+import 'package:toxcore/ffi/generated/toxcore.ffi.dart' as gen;
+import 'package:toxcore/ffi/tox_library.ffi.dart' as tox_lib;
+import 'package:toxcore/tox.dart';
+import 'package:toxcore/tox_events.dart';
 
 import '../mocks/fake_bootstrap_nodes.dart';
 import '../mocks/fake_toxcore.dart';
 
 void main() {
+  final l10n = lookupAppLocalizations(const Locale('en'));
+
   test('tox restarts with the profile network settings', () async {
     final db = Database(NativeDatabase.memory());
     final secretKey = SecretKey(Uint8List.fromList(List.filled(32, 1)));
@@ -50,7 +51,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWith((ref) => db),
-        tox_lib.toxFfiProvider.overrideWith((ref) => lib),
+        toxFfiProvider.overrideWith((ref) => lib),
       ],
     );
     addTearDown(() async {
@@ -92,10 +93,15 @@ void main() {
       FakeToxcore tox,
       void Function(Event) handle, {
       Duration rebootstrapInterval = const Duration(minutes: 1),
+      List<BootstrapNode>? nodes,
     }) {
       final container = ProviderContainer(
         overrides: [
-          bootstrapNodesProvider.overrideWith(fakeBootstrapNodesProvider),
+          bootstrapNodesProvider.overrideWith(
+            nodes == null
+                ? fakeBootstrapNodesProvider
+                : (ref) => BootstrapNodeList(nodes: nodes),
+          ),
         ],
       );
       addTearDown(() {
@@ -116,15 +122,16 @@ void main() {
     }
 
     const connected = ToxEventSelfConnectionStatus(
-      connectionStatus: ffi.Tox_Connection.TOX_CONNECTION_UDP,
+      connectionStatus: Connection.udp,
     );
 
     test('gives the events in order, without DHT node responses', () async {
       final tox = FakeToxcore();
       final events = run(tox, (_) {});
       final message = ToxEventFriendMessage(
-        friendNumber: 0,
-        type: ffi.Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+        friendNumber: const FriendNumber(0),
+        friendPublicKey: Uint8List(32),
+        type: MessageType.normal,
         message: Uint8List(1),
       );
       tox
@@ -132,7 +139,7 @@ void main() {
           ToxEventDhtNodesResponse(
             publicKey: PublicKey(Uint8List(32)),
             ip: '127.0.0.1',
-            port: 33445,
+            port: Port(33445),
           ),
         )
         ..pushEvent(connected)
@@ -169,6 +176,24 @@ void main() {
       expect(tox.tcpRelaysAdded, online);
     });
 
+    test('gives toxcore addresses, not host names', () async {
+      final tox = FakeToxcore();
+      run(
+        tox,
+        (_) {},
+        nodes: [
+          BootstrapNode(
+            ipv4: 'localhost',
+            port: 33445,
+            publicKey: PublicKey(Uint8List(32)),
+            tcpPorts: [33446],
+          ),
+        ],
+      );
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(tox.bootstrapHosts, ['127.0.0.1', '127.0.0.1']);
+    });
+
     test('starts from nodes the list reached, not always the same', () {
       BootstrapNode node(String ip, {bool up = true}) => BootstrapNode(
         ipv4: ip,
@@ -193,7 +218,7 @@ void main() {
         everyElement(isNot(matches(r'^10\.0\.0\.[0-4]$'))),
       );
       expect(used(const NetworkSettings(), 2), isNot(direct));
-      // A proxy can't take hostnames.
+      // A proxy does not accept hostnames.
       expect(
         used(
           const NetworkSettings(
@@ -284,14 +309,12 @@ void main() {
       ], (statuses) => statuses.last.proxyProblem != null);
       expect(statuses.last.proxyProblem, ProxyProblem.unreachable);
       expect(
-        connectionStatusText(statuses.last),
-        "Can't reach proxy at 127.0.0.1:$port",
+        connectionStatusText(l10n, statuses.last),
+        "Can't reach proxy 127.0.0.1:$port",
       );
 
       fakeTox.pushEvent(
-        ToxEventSelfConnectionStatus(
-          connectionStatus: ffi.Tox_Connection.TOX_CONNECTION_TCP,
-        ),
+        ToxEventSelfConnectionStatus(connectionStatus: Connection.tcp),
       );
       for (var i = 0; i < 100 && !statuses.last.online; i++) {
         await Future.delayed(const Duration(milliseconds: 10));
@@ -303,9 +326,7 @@ void main() {
     test('a proxy toxcore rejects shows as rejected', () async {
       final statuses = await watch([
         toxProvider(secretKey, nospam).overrideWith(
-          (ref) => throw const ApiException(
-            ffi.Tox_Err_New.TOX_ERR_NEW_PROXY_BAD_HOST,
-          ),
+          (ref) => throw const ApiException(NewError.proxyBadHost),
         ),
         networkSettingsProvider(secretKey).overrideWithValue(
           const NetworkSettings(
@@ -316,7 +337,7 @@ void main() {
       ], (statuses) => statuses.last.proxyProblem == ProxyProblem.rejected);
       expect(statuses.last.proxyProblem, ProxyProblem.rejected);
       expect(
-        connectionStatusText(statuses.last),
+        connectionStatusText(l10n, statuses.last),
         "Can't use proxy no.such.host:9050",
       );
     });

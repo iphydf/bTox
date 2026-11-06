@@ -3,17 +3,9 @@
     "@defaultContactName": {
         "description": "The default name for a contact when the name is not yet known"
     },
-    "addContact": "Partner hozzáadása",
-    "@addContact": {
-        "description": "The text for the button to add a contact"
-    },
     "message": "Üzenet",
     "@message": {
         "description": "The text for the message field"
-    },
-    "messageInput": "Tox üzenet",
-    "@messageInput": {
-        "description": "The placeholder text for the message input field"
     },
     "re": "Válasz: {message}",
     "@re": {
@@ -31,7 +23,7 @@
     },
     "defaultAddContactMessage": "Helló, {nick} vagyok, gyere, beszélgessünk a bToxon!",
     "@defaultAddContactMessage": {
-        "description": "The default message to send when adding a contact",
+        "description": "The default message to send when adding a friend",
         "placeholders": {
             "nick": {
                 "type": "String",
@@ -55,7 +47,7 @@
     },
     "add": "Hozzáadás",
     "@add": {
-        "description": "The text for the button to add a contact"
+        "description": "The title of the page that adds friends and groups"
     },
     "toxIdLengthError": "{length} hexadecimális karakternek kell lennie",
     "@toxIdLengthError": {
@@ -79,9 +71,9 @@
     "@menuSettings": {
         "description": "The text for the settings menu item"
     },
-    "nickLengthError": "A becenévnek 1 és {max} karakter között kell lennie",
+    "nickLengthError": "A névnek 1 és {max} karakter között kell lennie",
     "@nickLengthError": {
-        "description": "The error message when the nickname is too short or too long",
+        "description": "The error message when the name of a profile is too short or too long",
         "placeholders": {
             "max": {
                 "type": "int",
@@ -99,17 +91,13 @@
             }
         }
     },
-    "profileTextFieldNick": "Becenév",
-    "@profileTextFieldNick": {
-        "description": "The text for the nickname field"
-    },
     "profileTextFieldUserStatusMessage": "Állapotüzenet",
     "@profileTextFieldUserStatusMessage": {
         "description": "The text for the status message field"
     },
-    "avatarChoose": "Kép kiválasztása",
+    "avatarChoose": "Kép hozzáadása",
     "@avatarChoose": {
-        "description": "The button that picks a picture to make the account's avatar"
+        "description": "The button that picks a picture for a profile without one"
     },
     "avatarRemove": "Kép eltávolítása",
     "@avatarRemove": {
@@ -119,17 +107,9 @@
     "@avatarUnusable": {
         "description": "Shown when a picked picture can't be made the account's avatar"
     },
-    "applyChanges": "Változtatások alkalmazása",
-    "@applyChanges": {
-        "description": "The text for the button to apply changes"
-    },
-    "applied": "Alkalmazva",
-    "@applied": {
-        "description": "The text when changes have been applied"
-    },
     "newProfile": "Új profil",
     "@newProfile": {
-        "description": "The title text for the create profile dialog"
+        "description": "The title of the page that creates a profile"
     },
     "create": "Létrehozás",
     "@create": {
@@ -143,7 +123,7 @@
     "@deleteProfile": {
         "description": "The text for the delete profile menu item"
     },
-    "deleteProfileMessage": "Biztosan törölni szeretné a(z) \"{name}\" profilját? Ezt a műveletet nem lehet visszavonni. Az összes partnere és üzenete törölve lesz. Győződjön meg arról, hogy van biztonsági mentése.",
+    "deleteProfileMessage": "Ez törli a(z) \"{name}\" profilt, Tox-azonosítóját és csevegéseit erről az eszközről. Győződjön meg arról, hogy van biztonsági mentése.",
     "@deleteProfileMessage": {
         "description": "The message to confirm the deletion of a profile",
         "placeholders": {
@@ -173,7 +153,7 @@
     },
     "copyToxId": "Tox-azonosító másolása",
     "@copyToxId": {
-        "description": "The tooltip for copying your own Tox ID"
+        "description": "The button that copies your own Tox ID"
     },
     "toxIdCopied": "Tox-azonosító kimásolva",
     "@toxIdCopied": {
@@ -185,37 +165,29 @@
     },
     "logoutMessage": "{name} nem kap üzeneteket, amíg újra be nem jelentkezik.",
     "@logoutMessage": {
-        "description": "Asks whether to sign the current account out",
+        "description": "Asks whether to sign the profile out",
         "placeholders": {
             "name": {
                 "type": "String",
                 "example": "Alice"
             }
         }
-    },
-    "acceptFriendRequest": "Ismerőskérés elfogadása",
-    "@acceptFriendRequest": {
-        "description": "The tooltip for accepting an incoming friend request"
-    },
-    "rejectFriendRequest": "Ismerőskérés elutasítása",
-    "@rejectFriendRequest": {
-        "description": "The tooltip for rejecting an incoming friend request"
     },
     "online": "Elérhető",
     "@online": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is online"
     },
     "offline": "Nem elérhető",
     "@offline": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is offline"
     },
-    "deleteContact": "Partner törlése",
-    "@deleteContact": {
-        "description": "The title of the dialog for deleting a contact"
+    "removeFriend": "Ismerős törlése",
+    "@removeFriend": {
+        "description": "The button on a friend's page, and the title of its dialog"
     },
-    "deleteContactMessage": "Törli \"{name}\" partnert?",
-    "@deleteContactMessage": {
-        "description": "The message to confirm the deletion of a contact",
+    "removeFriendMessage": "Törli \"{name}\" ismerőst? Később küldhet új ismerőskérést.",
+    "@removeFriendMessage": {
+        "description": "The message to confirm removing a friend",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -223,9 +195,9 @@
             }
         }
     },
-    "contactDeleted": "\"{name}\" partner törölve",
-    "@contactDeleted": {
-        "description": "The text when a contact has been deleted",
+    "friendRemoved": "\"{name}\" törölve",
+    "@friendRemoved": {
+        "description": "The text when a friend has been removed",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -259,68 +231,88 @@
     "@profileAlreadyImported": {
         "description": "The error when importing a profile that bTox already has"
     },
-    "exportData": "Adatok exportálása",
+    "exportData": "Profilok biztonsági mentése",
     "@exportData": {
-        "description": "Settings entry that saves all accounts and messages to a file"
+        "description": "Settings entry that saves profiles and messages to a file"
     },
-    "exportDataHint": "Minden fiók és üzenet, jelszóval titkosítva",
+    "exportDataHint": "Profilok és üzenetek, jelszóval titkosítva",
     "@exportDataHint": {
-        "description": "Explanation below the export data setting"
+        "description": "Explanation below the setting to back up profiles"
     },
-    "importData": "Adatok importálása",
+    "importData": "Profilok importálása",
     "@importData": {
-        "description": "The setting, button and dialog title for importing a bTox export or a .tox profile file"
+        "description": "The title of the dialogs for importing a bTox backup or a .tox file"
     },
-    "importDataHint": "bTox-exportfájl vagy egy másik kliens Tox-profilja",
+    "importDataHint": "Biztonsági mentésből vagy egy másik alkalmazás .tox-fájljából",
     "@importDataHint": {
-        "description": "Explanation below the import data setting"
+        "description": "Explanation below the setting to restore profiles"
     },
-    "export": "Exportálás",
+    "export": "Biztonsági mentés",
     "@export": {
-        "description": "Button that exports data"
+        "description": "Button that makes a backup"
     },
-    "accountsRestored": "{count, plural, =0{A mentésben nincs új fiók} =1{1 fiók visszaállítva} other{{count} fiók visszaállítva}}",
+    "accountsRestored": "{count, plural, =0{A mentésben nincs új profil} =1{1 profil visszaállítva} other{{count} profil visszaállítva}}",
     "@accountsRestored": {
-        "description": "Shown after importing accounts from a bTox backup",
+        "description": "Shown after importing profiles from a bTox backup",
         "placeholders": {
             "count": {
                 "type": "int"
             }
         }
     },
-    "notAToxProfile": "Ez nem Tox-profil",
+    "notAToxProfile": "Ez nem .tox-fájl vagy bTox biztonsági mentés",
     "@notAToxProfile": {
-        "description": "The error when the chosen file isn't a Tox profile"
+        "description": "The error when the chosen file can't be imported"
     },
-    "stayOnline": "Elérhető marad bezárás után",
+    "stayOnline": "Elérhető marad",
     "@stayOnline": {
-        "description": "The setting to keep running in the background after closing the app"
+        "description": "The choice to keep running in the background while bTox is closed"
     },
-    "stayOnlineHint": "Minden bejelentkezett fiók elérhető marad",
+    "stayOnlineHint": "Az üzenetek továbbra is megérkeznek minden bejelentkezett profilhoz",
     "@stayOnlineHint": {
         "description": "Explains that stay online applies to every signed-in account"
     },
-    "accounts": "Fiókok",
-    "@accounts": {
-        "description": "The menu item for signing in and managing accounts"
+    "whileClosed": "Bezárt állapotban",
+    "@whileClosed": {
+        "description": "The setting for what bTox does about new messages while it is closed"
     },
-    "appSettings": "Alkalmazás",
-    "@appSettings": {
-        "description": "The heading of the settings for the whole app"
-    },
-    "accountSettings": "Fiók: {name}",
-    "@accountSettings": {
-        "description": "The heading of the settings for one account",
+    "wakeThrough": "Ébresztés ezzel: {app}",
+    "@wakeThrough": {
+        "description": "The choice to sleep and let the home device wake bTox through a push app, named app",
         "placeholders": {
-            "name": {
+            "app": {
                 "type": "String",
-                "example": "Alice"
+                "example": "ntfy"
             }
         }
     },
-    "autoAcceptFiles": "Fájlok automatikus fogadása eddig a méretig",
+    "wakeThroughHint": "Alszik, amíg az otthoni eszköz nem jelez",
+    "@wakeThroughHint": {
+        "description": "Explains that bTox sleeps until the home device of a linked account has news for it"
+    },
+    "onlyWhileOpen": "Csak megnyitva",
+    "@onlyWhileOpen": {
+        "description": "The choice to go offline whenever bTox is closed"
+    },
+    "onlyWhileOpenHint": "Bezáráskor offline lesz",
+    "@onlyWhileOpenHint": {
+        "description": "Explains that bTox goes offline when it is closed"
+    },
+    "installPushApp": "Telepíts egy push alkalmazást, például az ntfy-t",
+    "@installPushApp": {
+        "description": "Shown in place of the wake choice when no push app is installed; ntfy is an app name"
+    },
+    "wakingNeedsHome": "Csak a másik eszközön futó profilok ébreszthetők",
+    "@wakingNeedsHome": {
+        "description": "Shown in place of the wake choice when some account is not linked to a home device"
+    },
+    "profiles": "Profilok",
+    "@profiles": {
+        "description": "The heading of the profiles in the menu, and the title of the page to log in to one"
+    },
+    "autoAcceptFiles": "Fájlok fogadása kérdés nélkül",
     "@autoAcceptFiles": {
-        "description": "The setting for the largest incoming file accepted without asking"
+        "description": "The setting for the largest incoming file accepted without asking, over autoAcceptUpTo or never"
     },
     "never": "Soha",
     "@never": {
@@ -330,10 +322,6 @@
     "@acceptFile": {
         "description": "The button to receive an offered file"
     },
-    "declineFile": "Elutasítás",
-    "@declineFile": {
-        "description": "The button to refuse an offered file"
-    },
     "downloadFile": "Letöltés",
     "@downloadFile": {
         "description": "The button to fetch a file the account's home device holds"
@@ -342,21 +330,17 @@
     "@fileCancelled": {
         "description": "A file transfer that was declined or stopped"
     },
+    "sendAgain": "Újraküldés",
+    "@sendAgain": {
+        "description": "Button by a file of ours that was cancelled, to send it from the start"
+    },
     "filePaused": "Szüneteltetve, amíg újra elérhető nem lesz",
     "@filePaused": {
         "description": "An incoming file that stopped part way, which goes on when the sender sends it again"
     },
-    "udpEnabled": "UDP használata",
-    "@udpEnabled": {
-        "description": "The setting for Tox's UDP transport"
-    },
     "udpEnabledHint": "Kikapcsolva csak TCP-továbbítókon át csatlakozik",
     "@udpEnabledHint": {
         "description": "Explains turning off UDP"
-    },
-    "ipv6Enabled": "IPv6 használata",
-    "@ipv6Enabled": {
-        "description": "The setting for connecting over IPv6"
     },
     "localDiscoveryEnabled": "Helyi felderítés",
     "@localDiscoveryEnabled": {
@@ -402,7 +386,7 @@
     "@attachCamera": {
         "description": "Button to take a photo to send"
     },
-    "attachGallery": "Galéria",
+    "attachGallery": "Kép",
     "@attachGallery": {
         "description": "Button to choose images to send"
     },
@@ -414,9 +398,9 @@
     "@attachLocation": {
         "description": "Button to send the current location"
     },
-    "linkAccount": "Fiók társítása",
-    "@linkAccount": {
-        "description": "Action to use an account that runs on another device"
+    "joinAccount": "Csatlakozás egy fiókhoz",
+    "@joinAccount": {
+        "description": "The way to add a profile that runs on another device, and the title of its page"
     },
     "pairingLink": "Párosítási link",
     "@pairingLink": {
@@ -429,10 +413,6 @@
     "invalidPairingLink": "Ez nem párosítási link",
     "@invalidPairingLink": {
         "description": "Error when the pasted text isn't a pairing link"
-    },
-    "link": "Társítás",
-    "@link": {
-        "description": "Button that links an account"
     },
     "linkedAccount": "Társított fiók",
     "@linkedAccount": {
@@ -461,7 +441,7 @@
     },
     "linkFailed": "Nem sikerült társítani a fiókot",
     "@linkFailed": {
-        "description": "Error when a linked account couldn't be added"
+        "description": "Error when an account from another device couldn't be added"
     },
     "chats": "Csevegések",
     "@chats": {
@@ -515,7 +495,7 @@
     "@missedCall": {
         "description": "A call that rang here and wasn't answered"
     },
-    "callWithDuration": "{call} · {duration}",
+    "callWithDuration": "{call} ({duration})",
     "@callWithDuration": {
         "description": "A call in a chat, with how long it was",
         "placeholders": {
@@ -550,10 +530,6 @@
     "answerCall": "Fogadás",
     "@answerCall": {
         "description": "The button that answers a call"
-    },
-    "declineCall": "Elutasítás",
-    "@declineCall": {
-        "description": "The button that declines a call"
     },
     "hangUp": "Bontás",
     "@hangUp": {
@@ -601,7 +577,7 @@
     },
     "relayBotNames": "Továbbító bot által küldött nevek",
     "@relayBotNames": {
-        "description": "The action, and its page, that shows the names a bot relays from another chat in a group chat"
+        "description": "In a group's details, and its page: shows the names that a bot relays from another chat"
     },
     "stopRelayBotNames": "Ne jelenjenek meg a továbbító bot nevei",
     "@stopRelayBotNames": {
@@ -619,13 +595,25 @@
     "@callsNotAvailable": {
         "description": "Shown on the Calls tab of a linked account while its home device is offline, or doesn't connect calls to its devices"
     },
-    "notImplemented": "Még nem érhető el",
-    "@notImplemented": {
-        "description": "Shown for a menu item that doesn't work yet"
-    },
     "openLinkFailed": "Egyik alkalmazás sem tudja megnyitni ezt a linket",
     "@openLinkFailed": {
         "description": "Shown when tapping a link in a message opens nothing"
+    },
+    "openFileFailed": "Egyik alkalmazás sem tudja megnyitni ezt a fájlt",
+    "@openFileFailed": {
+        "description": "Shown when tapping a file in a chat opens nothing"
+    },
+    "typing": "Ír…",
+    "@typing": {
+        "description": "Under the name of a friend who is typing"
+    },
+    "typingIndicators": "Gépelésjelzők",
+    "@typingIndicators": {
+        "description": "Setting that shows friends typing, and shows them when you type"
+    },
+    "typingIndicatorsHint": "Látja, amikor a barátai írnak, és ők is látják, amikor Ön ír",
+    "@typingIndicatorsHint": {
+        "description": "Under the typing indicators setting"
     },
     "reply": "Válasz",
     "@reply": {
@@ -637,11 +625,11 @@
     },
     "chatDetails": "Csevegés részletei",
     "@chatDetails": {
-        "description": "The tooltip of a chat's title, which opens who the chat is with"
+        "description": "The tooltip of the button in a chat that opens who the chat is with"
     },
     "chatMembers": "{count, plural, =1{1 tag} other{{count} tag}}",
     "@chatMembers": {
-        "description": "The heading of the people in a group or conference, counting yourself",
+        "description": "How many people are in a group or conference, counting yourself",
         "placeholders": {
             "count": {
                 "type": "int"
@@ -783,6 +771,7 @@
         "description": "On a message's details, when ours was sent"
     },
     "messageSending": "Küldés",
+    "messageNotSent": "Nem lett elküldve",
     "@messageSending": {
         "description": "On a message's details, in place of messageSent while ours waits to go"
     },
@@ -878,27 +867,17 @@
     "@draftLabel": {
         "description": "Before what is being written in a chat, as the chat list shows it"
     },
-    "messageV3": "TRIfA-üzenetazonosítók",
-    "@messageV3": {
-        "description": "Setting to read the ID TRIfA adds to its messages"
+    "hideAfterZero": "Elrejtés nulla bájt után",
+    "@hideAfterZero": {
+        "description": "Setting to show a friend's message only up to its first zero byte"
     },
-    "messageV3Hint": "Elrejti a TRIfA által az üzenetekhez fűzött azonosítót, és az általa újraküldött üzenetet csak egyszer jeleníti meg",
-    "@messageV3Hint": {
-        "description": "What reading TRIfA's message IDs does"
-    },
-    "titleWithAccount": "bTox ({name})",
-    "@titleWithAccount": {
-        "description": "The title of the chat list, with the account it shows",
-        "placeholders": {
-            "name": {
-                "type": "String",
-                "example": "Alice"
-            }
-        }
+    "hideAfterZeroHint": "Az üzenet többi részét így mutatja: \"\\0[12 bytes]\"",
+    "@hideAfterZeroHint": {
+        "description": "What hiding the data after a message's first zero byte does"
     },
     "deleteChatToo": "A vele közös üzenetek és fájlok végleges törlése is",
     "@deleteChatToo": {
-        "description": "Option when deleting a contact to delete the chat with them too"
+        "description": "Option when removing a friend to delete the chat with them too"
     },
     "profileDeleteFailed": "Nem sikerült törölni a(z) \"{name}\" profilt",
     "@profileDeleteFailed": {
@@ -956,11 +935,11 @@
     "@merge": {
         "description": "Button that merges the chats"
     },
-    "exported": "Adatok exportálva",
+    "exported": "Biztonsági mentés elmentve",
     "@exported": {
         "description": "Shown when the backup was saved"
     },
-    "exportFailed": "Nem sikerült exportálni az adatokat",
+    "exportFailed": "Nem sikerült a biztonsági mentés",
     "@exportFailed": {
         "description": "Error when the backup couldn't be made or saved"
     },
@@ -982,15 +961,11 @@
     },
     "ownToxIdError": "Ez a saját Tox-azonosítója",
     "@ownToxIdError": {
-        "description": "Error when adding your own Tox ID as a contact"
-    },
-    "addContactFailed": "Nem sikerült hozzáadni a partnert",
-    "@addContactFailed": {
-        "description": "Error when a contact couldn't be saved"
+        "description": "Error when adding your own Tox ID as a friend"
     },
     "chatClosed": "Ebbe a csevegésbe már nem küldhet üzenetet",
     "@chatClosed": {
-        "description": "Shown in place of the message input for a deleted contact or a group left"
+        "description": "Shown in place of the message input for a removed friend or a group left"
     },
     "friendRequest": "Ismerőskérés",
     "@friendRequest": {
@@ -1021,13 +996,13 @@
             }
         }
     },
-    "joinInvite": "Csatlakozás",
-    "@joinInvite": {
-        "description": "The button that joins the chat of an invite"
+    "join": "Csatlakozás",
+    "@join": {
+        "description": "The button that joins a group, or an account of another device"
     },
-    "declineInvite": "Elutasítás",
-    "@declineInvite": {
-        "description": "The button that declines an invite to a chat"
+    "decline": "Elutasítás",
+    "@decline": {
+        "description": "The button that declines a call, a file, a friend request or an invite"
     },
     "joiningInvite": "Csatlakozás…",
     "@joiningInvite": {
@@ -1053,7 +1028,7 @@
     "@retryInvite": {
         "description": "The button that tries joining the chat of an invite again"
     },
-    "chatInAccount": "{chat} · {account}",
+    "chatInAccount": "{chat} ({account})",
     "@chatInAccount": {
         "description": "Title of a chat's notification while several accounts are signed in: the chat, then the account it's in",
         "placeholders": {
@@ -1073,8 +1048,182 @@
     "@noChats": {
         "description": "Shown on the Chats tab when there are no chats"
     },
-    "noChatsHint": "Adjon hozzá egy partnert a + gombbal a csevegés indításához",
+    "noChatsHint": "Adjon hozzá egy ismerőst Tox-azonosítóval, vagy ossza meg a sajátját",
     "@noChatsHint": {
         "description": "How to start a first chat, under noChats"
-    }
+    },
+    "messagePrivately": "Privát üzenet",
+    "@messagePrivately": {
+        "description": "Menu item by a group member to write to them alone"
+    },
+    "privately": "privátban",
+    "@privately": {
+        "description": "After a group member's name, over a message they sent to you alone"
+    },
+    "privatelyTo": "Privátban neki: {name}",
+    "@privatelyTo": {
+        "description": "Over a message of yours to one group member alone, and over the input while writing one",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "messageEveryone": "Üzenet mindenkinek",
+    "@messageEveryone": {
+        "description": "Tooltip of the button that ends writing to one group member alone"
+    },
+    "privateRecipientLeft": "{name} kilépett a csoportból, ezért semmi sem lett elküldve",
+    "@privateRecipientLeft": {
+        "description": "When a message to one group member alone can't go, as they left",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "startGroup": "Csoport indítása",
+    "@startGroup": {
+        "description": "The heading of what starts a new group or conference"
+    },
+    "joinGroup": "Csatlakozás nyilvános csoporthoz",
+    "@joinGroup": {
+        "description": "The heading of what joins a public group by its chat ID"
+    },
+    "privateGroup": "Privát csoport",
+    "@privateGroup": {
+        "description": "A group only those invited can join"
+    },
+    "publicGroup": "Nyilvános csoport",
+    "@publicGroup": {
+        "description": "A group anyone with its chat ID can join"
+    },
+    "conference": "Konferencia",
+    "@conference": {
+        "description": "The older kind of Tox group chat"
+    },
+    "groupName": "Név",
+    "@groupName": {
+        "description": "Label of a new group's name field"
+    },
+    "groupNameEmpty": "A csoportnak név kell",
+    "@groupNameEmpty": {
+        "description": "Under an empty group name field"
+    },
+    "groupNameTooLong": "Ez a név túl hosszú",
+    "@groupNameTooLong": {
+        "description": "Under a group name longer than Tox takes"
+    },
+    "chatId": "Csevegés-azonosító",
+    "@chatId": {
+        "description": "Label of the field for a public group's chat ID"
+    },
+    "chatIdInvalid": "A csevegés-azonosító 64 hexadecimális számjegy",
+    "@chatIdInvalid": {
+        "description": "Under a chat ID field holding something else"
+    },
+    "groupPassword": "Jelszó",
+    "@groupPassword": {
+        "description": "Label of the field for a group's password"
+    },
+    "groupPasswordTooLong": "Ez a jelszó túl hosszú",
+    "@groupPasswordTooLong": {
+        "description": "Under a group password longer than Tox takes"
+    },
+    "inviteFriends": "Barátok meghívása",
+    "@inviteFriends": {
+        "description": "In a group's details, and the title of the list of friends to invite"
+    },
+    "noFriendsOnline": "Nincs elérhető barát",
+    "@noFriendsOnline": {
+        "description": "In the list of friends to invite to a group, when none are online"
+    },
+    "invitedFriend": "{name} meghívva",
+    "@invitedFriend": {
+        "description": "After inviting a friend to a group",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "leaveChat": "Kilépés a csevegésből",
+    "leaveChatMessage": "Kilép a(z) \"{name}\" csevegésből? Többé nem kapja meg az üzeneteit.",
+    "leave": "Kilépés",
+    "chatLeft": "Kilépett innen: \"{name}\"",
+    "memberJoined": "{name} csatlakozott a csevegéshez",
+    "memberLeft": "{name} kilépett a csevegésből",
+    "memberRenamed": "{old} új neve: {name}",
+    "topicSet": "{name} megváltoztatta a témát erre: \"{topic}\"",
+    "topicSetBySomeone": "Az új téma: \"{topic}\"",
+    "titleSet": "{name} átnevezte a csevegést erre: \"{title}\"",
+    "titleSetBySomeone": "A csevegés új neve: \"{title}\"",
+    "memberKicked": "{name} eltávolította: {member}",
+    "memberKickedBySomeone": "{member} el lett távolítva",
+    "memberRole": "{name} beállította {member} szerepét: {role, select, founder{alapító} moderator{moderátor} observer{megfigyelő} other{tag}}",
+    "memberRoleBySomeone": "{member} szerepe mostantól: {role, select, founder{alapító} moderator{moderátor} observer{megfigyelő} other{tag}}",
+    "membersJoined": "{people, select, one{{names} csatlakozott a csevegéshez} other{{names} csatlakozott a csevegéshez}}",
+    "membersLeft": "{people, select, one{{names} kilépett a csevegésből} other{{names} kilépett a csevegésből}}",
+    "namesTwo": "{first} és {second}",
+    "namesThree": "{first}, {second} és {third}",
+    "namesMore": "{first}, {second} és még {count} fő",
+    "groupTopic": "Téma",
+    "topicTooLong": "Ez a téma túl hosszú",
+    "groupSettings": "Csoportbeállítások",
+    "privateGroupHint": "Csak az Ön által meghívott barátok csatlakozhatnak",
+    "publicGroupHint": "Bárki csatlakozhat, akinek megvan a csevegés-azonosító",
+    "topicLock": "Téma zárolása",
+    "topicLockHint": "Csak a moderátorok módosíthatják",
+    "whoCanSpeak": "Ki küldhet üzenetet",
+    "voiceEveryone": "Mindenki, kivéve a megfigyelőket",
+    "voiceModerators": "A moderátorok és Ön",
+    "voiceFounder": "Csak Ön",
+    "peerLimit": "Tagok maximális száma",
+    "peerLimitInvalid": "Adjon meg egy számot 1 és {max} között",
+    "groupPasswordOn": "Csatlakozáshoz szükséges",
+    "groupPasswordOff": "Nincs",
+    "groupPasswordEmptyForNone": "Hagyja üresen, ha nem kell jelszó",
+    "makeModerator": "Legyen moderátor",
+    "makeUser": "Legyen egyszerű tag",
+    "makeObserver": "Legyen megfigyelő (csak olvashat)",
+    "removeMember": "Eltávolítás a csoportból",
+    "removeMemberMessage": "Eltávolítja a csoportból: \"{name}\"?",
+    "remove": "Eltávolítás",
+    "chatIdCopied": "Csevegés-azonosító másolva",
+    "autoAcceptUpTo": "Legfeljebb {size}",
+    "accountDevices": "Eszközök",
+    "thisDevice": "Ez az eszköz",
+    "homeDevice": "Otthoni eszköz",
+    "lastOnline": "Utoljára elérhető {time}",
+    "deviceOnHost": "{app} ({host})",
+    "me": "Én",
+    "addProfile": "Profil hozzáadása",
+    "createNewProfile": "Új profil létrehozása",
+    "importFileOrBackup": ".tox-fájl vagy biztonsági mentés importálása",
+    "joinAccountHint": "Csevegések szinkronizálása egy másik eszközről",
+    "loggedOut": "Kijelentkezve",
+    "avatarChange": "Kép módosítása",
+    "toxIdHint": "Az ismerősök ezzel vehetik fel Önt. Nyugodtan megoszthatja.",
+    "addFriendOrGroup": "Ismerős vagy csoport hozzáadása",
+    "addFriend": "Ismerős hozzáadása",
+    "theirToxId": "Az ismerős Tox-azonosítója",
+    "sendFriendRequest": "Ismerőskérés küldése",
+    "orGiveThemYours": "Vagy adja meg a sajátját",
+    "acceptRequest": "Elfogadás",
+    "start": "Indítás",
+    "conferenceHint": "Csoportok nélküli alkalmazást használó barátoknak",
+    "notifications": "Értesítések",
+    "files": "Fájlok",
+    "backup": "Biztonsági mentés",
+    "restoreProfiles": "Profilok visszaállítása",
+    "chatsFor": "Csevegések: {name}",
+    "networkFor": "Hálózat: {name}",
+    "proxyRejected": "A(z) {proxy} proxy nem használható",
+    "proxyUnreachable": "A(z) {proxy} proxy nem érhető el",
+    "onlineOf": "Elérhető: {online}/{count}",
+    "sayHello": "Köszönjön neki: {name}",
+    "noMessages": "Még nincsenek üzenetek",
+    "withVideo": "Videóval",
+    "seeAll": "Mind megjelenítése ({count})",
+    "profileTextFieldNick": "Név"
 }

@@ -4,6 +4,7 @@ import 'package:btox/db/database.dart';
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/pages/select_profile_page.dart';
+import 'package:btox/providers/connection_status.dart';
 import 'package:btox/providers/database.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ import 'mocks/test_app.dart';
 void main() {
   testWidgets('long-pressing a profile deletes it', (tester) async {
     final db = Database(NativeDatabase.memory());
-    // Drift doesn't progress in the test's fake async zone.
+    // Drift does not progress in the fake async test zone.
     await tester.runAsync(() async {
       for (final nickname in ['Keep', 'Duplicate']) {
         await db.addProfile(
@@ -31,7 +32,10 @@ void main() {
     await tester.pumpWidget(
       testApp(
         const SelectProfilePage(),
-        overrides: [databaseProvider.overrideWith((ref) => db)],
+        overrides: [
+          databaseProvider.overrideWith((ref) => db),
+          connectionStatusesProvider.overrideWithValue(null),
+        ],
       ),
     );
     await tester.pumpAndSettle();

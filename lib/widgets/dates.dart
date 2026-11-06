@@ -5,14 +5,14 @@ import 'package:intl/intl.dart';
 
 DateTime localDay(DateTime time) => DateUtils.dateOnly(time.toLocal());
 
-/// The time of day of [time], as this device shows times.
+/// Format the time of day of [time] using the device locale and clock format.
 String timeText(BuildContext context, DateTime time) =>
     MaterialLocalizations.of(context).formatTimeOfDay(
       TimeOfDay.fromDateTime(time.toLocal()),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
 
-/// A [day], as said above its messages.
+/// Format [day] for the header shown above messages.
 String dayText(BuildContext context, DateTime day) {
   final l10n = AppLocalizations.of(context)!;
   final dates = MaterialLocalizations.of(context);
@@ -30,8 +30,8 @@ String dayAndTimeText(BuildContext context, DateTime time) =>
     AppLocalizations.of(context)!
         .dayAndTime(dayText(context, localDay(time)), timeText(context, time));
 
-/// When [time] was, as briefly as a chat list says it: the time today, the
-/// weekday this week, else the date.
+/// Format [time] briefly for the chat list (the time today, the weekday this
+/// week, or the date otherwise).
 String recentText(BuildContext context, DateTime time) =>
     DateUtils.isSameDay(localDay(time), localDay(clock.now()))
     ? timeText(context, time)

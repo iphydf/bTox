@@ -85,108 +85,116 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('back hides a call over a chat, and after it still goes back '
-      'from the chat', (tester) async {
-    bool? handlesBack;
-    await show(
-      tester,
-      onNavigation: (notification) {
-        handlesBack = notification.canHandlePop;
-        return true;
-      },
-    );
-    navigator.currentState!.push(
-      MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Text('Chat')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(handlesBack, isTrue);
+  testWidgets(
+    'back hides a call over a chat, and after it still goes back from the chat',
+    (tester) async {
+      bool? handlesBack;
+      await show(
+        tester,
+        onNavigation: (notification) {
+          handlesBack = notification.canHandlePop;
+          return true;
+        },
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Chat')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(handlesBack, isTrue);
 
-    await answered(tester);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(CallScreen), findsNothing);
-    expect(find.text('Return to the call'), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
+      await answered(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      expect(find.text('Return to the call'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
 
-    calls.hangUp();
-    await settle(
-      tester,
-      until: () => find.text('Return to the call').evaluate().isEmpty,
-    );
-    expect(handlesBack, isTrue);
-  });
+      calls.hangUp();
+      await settle(
+        tester,
+        until: () => find.text('Return to the call').evaluate().isEmpty,
+      );
+      expect(handlesBack, isTrue);
+    },
+  );
 
-  testWidgets('a call ringing here shows over the chats, and declining ends '
-      'it', (tester) async {
-    await show(tester);
-    protocol.signals.add(CallSignal.ringing(_bob, video: false));
-    await settle(
-      tester,
-      until: () => find.text('Incoming voice call').evaluate().isNotEmpty,
-    );
-    expect(find.text('Bob'), findsOneWidget);
+  testWidgets(
+    'a call ringing here shows over the chats, and declining ends it',
+    (tester) async {
+      await show(tester);
+      protocol.signals.add(CallSignal.ringing(_bob, video: false));
+      await settle(
+        tester,
+        until: () => find.text('Incoming voice call').evaluate().isNotEmpty,
+      );
+      expect(find.text('Bob'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Decline'));
-    await settle(
-      tester,
-      until: () => find.byType(CallScreen).evaluate().isEmpty,
-    );
-    expect(protocol.asked, ['hang up']);
-    expect(find.text('Chats'), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('Decline'));
+      await settle(
+        tester,
+        until: () => find.byType(CallScreen).evaluate().isEmpty,
+      );
+      expect(protocol.asked, ['hang up']);
+      expect(find.text('Chats'), findsOneWidget);
+    },
+  );
 
-  testWidgets('a call answered here that rings elsewhere too shows as '
-      'connecting until it is', (tester) async {
-    await show(tester);
-    protocol.ringsElsewhere = true;
-    protocol.signals.add(CallSignal.ringing(_bob, video: false));
-    await settle(
-      tester,
-      until: () => find.text('Incoming voice call').evaluate().isNotEmpty,
-    );
+  testWidgets(
+    'a call answered here that rings elsewhere too shows as connecting until it is',
+    (tester) async {
+      await show(tester);
+      protocol.ringsElsewhere = true;
+      protocol.signals.add(CallSignal.ringing(_bob, video: false));
+      await settle(
+        tester,
+        until: () => find.text('Incoming voice call').evaluate().isNotEmpty,
+      );
 
-    calls.answer();
-    await settle(
-      tester,
-      until: () => find.text('Connecting…').evaluate().isNotEmpty,
-    );
-    protocol.signals.add(CallSignal.answered(_bob));
-    await settle(
-      tester,
-      until: () => find.text('Connecting…').evaluate().isEmpty,
-    );
-    expect(calls.current?.phase, CallPhase.active);
-  });
+      calls.answer();
+      await settle(
+        tester,
+        until: () => find.text('Connecting…').evaluate().isNotEmpty,
+      );
+      protocol.signals.add(CallSignal.answered(_bob));
+      await settle(
+        tester,
+        until: () => find.text('Connecting…').evaluate().isEmpty,
+      );
+      expect(calls.current?.phase, CallPhase.active);
+    },
+  );
 
-  testWidgets('a call going on can be muted, put on the speaker, hidden, and '
-      'hung up', (tester) async {
-    await show(tester);
-    await answered(tester);
+  testWidgets(
+    'a call going on can be muted, put on the speaker, hidden, and hung up',
+    (tester) async {
+      await show(tester);
+      await answered(tester);
 
-    await tester.tap(find.byTooltip('Mute'));
-    await settle(tester, until: () => calls.current?.muted ?? false);
-    await tester.tap(find.byTooltip('Speaker'));
-    await settle(
-      tester,
-      until: () => calls.current?.route == AudioRoute.speaker,
-    );
+      await tester.tap(find.byTooltip('Mute'));
+      await settle(tester, until: () => calls.current?.muted ?? false);
+      await tester.tap(find.byTooltip('Speaker'));
+      await settle(
+        tester,
+        until: () => calls.current?.route == AudioRoute.speaker,
+      );
 
-    await tester.tap(find.byTooltip('Hide the call'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CallScreen), findsNothing);
-    await tester.tap(find.text('Return to the call'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Hide the call'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CallScreen), findsNothing);
+      await tester.tap(find.text('Return to the call'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Hang up'));
-    await settle(
-      tester,
-      until: () => find.byType(CallScreen).evaluate().isEmpty,
-    );
-    expect(protocol.asked, ['call', 'hang up']);
-    expect(find.text('Return to the call'), findsNothing);
-  });
+      await tester.tap(find.byTooltip('Hang up'));
+      await settle(
+        tester,
+        until: () => find.byType(CallScreen).evaluate().isEmpty,
+      );
+      expect(protocol.asked, ['call', 'hang up']);
+      expect(find.text('Return to the call'), findsNothing);
+    },
+  );
 
   testWidgets('with headphones in, the audio goes where it is picked', (
     tester,
@@ -228,52 +236,87 @@ void main() {
     expect(protocol.asked, ['video call', 'no video']);
   });
 
-  testWidgets('a call is answered once the microphone may be used, and goes on '
-      'without a camera that may not be', (tester) async {
-    final media = FakeCallMedia()
-      ..microphoneAllowed = false
-      ..cameraAllowed = false;
+  testWidgets('a video call is answered with the camera off or on', (
+    tester,
+  ) async {
     final platform = BtoxCallMedia.instance;
-    BtoxCallMedia.instance = media;
+    BtoxCallMedia.instance = FakeCallMedia();
     addTearDown(() => BtoxCallMedia.instance = platform);
     await show(tester);
-    protocol.signals.add(CallSignal.ringing(_bob, video: true));
-    await settle(
-      tester,
-      until: () => find.text('Incoming video call').evaluate().isNotEmpty,
-    );
-
-    await tester.tap(find.byTooltip('Answer'));
-    await settle(
-      tester,
-      until: () => find.text('Calls need the microphone').evaluate().isNotEmpty,
-    );
-    expect(protocol.asked, isEmpty);
-
-    media.microphoneAllowed = true;
-    await tester.tap(find.byTooltip('Answer'));
-    await settle(
-      tester,
-      until: () => find.byTooltip('Hang up').evaluate().isNotEmpty,
-    );
-    await settle(
-      tester,
-      until: () => find
-          .text('bTox may not use the camera, so the call goes on without it')
-          .evaluate()
-          .isNotEmpty,
-    );
-
-    await tester.tap(find.byTooltip('Camera'));
-    await settle(tester, until: () => calls.current?.camera == false);
-    await tester.tap(find.byTooltip('Camera'));
-    await settle(tester);
-    expect(calls.current?.camera, isFalse);
-    expect(media.asked, [
-      'microphone permission',
-      'microphone permission',
-      'camera permission',
-      'camera permission',
-    ]);
+    for (final (button, asked) in [
+      ('Answer', ['answer', 'no video']),
+      ('With video', ['answer video']),
+    ]) {
+      protocol.signals.add(CallSignal.ringing(_bob, video: true));
+      await settle(
+        tester,
+        until: () => find.byTooltip(button).evaluate().isNotEmpty,
+      );
+      // Wait for the page to slide in.
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(button));
+      await settle(
+        tester,
+        until: () => find.byTooltip('Hang up').evaluate().isNotEmpty,
+      );
+      expect(calls.current?.camera, button == 'With video');
+      await tester.tap(find.byTooltip('Hang up'));
+      await settle(tester, until: () => calls.current == null);
+      expect(protocol.asked, [...asked, 'hang up']);
+      protocol.asked.clear();
+    }
   });
+
+  testWidgets(
+    'a call is answered once the microphone may be used, and goes on without a camera that may not be',
+    (tester) async {
+      final media = FakeCallMedia()
+        ..microphoneAllowed = false
+        ..cameraAllowed = false;
+      final platform = BtoxCallMedia.instance;
+      BtoxCallMedia.instance = media;
+      addTearDown(() => BtoxCallMedia.instance = platform);
+      await show(tester);
+      protocol.signals.add(CallSignal.ringing(_bob, video: true));
+      await settle(
+        tester,
+        until: () => find.text('Incoming video call').evaluate().isNotEmpty,
+      );
+      // Wait for the page to slide in.
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('With video'));
+      await settle(
+        tester,
+        until: () =>
+            find.text('Calls need the microphone').evaluate().isNotEmpty,
+      );
+      expect(protocol.asked, isEmpty);
+
+      media.microphoneAllowed = true;
+      await tester.tap(find.byTooltip('With video'));
+      await settle(
+        tester,
+        until: () => find.byTooltip('Hang up').evaluate().isNotEmpty,
+      );
+      await settle(
+        tester,
+        until: () => find
+            .text('bTox may not use the camera, so the call goes on without it')
+            .evaluate()
+            .isNotEmpty,
+      );
+
+      await tester.tap(find.byTooltip('Camera'));
+      await settle(tester);
+      expect(calls.current?.camera, isFalse);
+      expect(protocol.asked, ['answer', 'no video']);
+      expect(media.asked, [
+        'microphone permission',
+        'microphone permission',
+        'camera permission',
+        'camera permission',
+      ]);
+    },
+  );
 }

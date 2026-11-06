@@ -16,10 +16,11 @@ final class ChatAvatar extends StatelessWidget {
   const ChatAvatar({
     super.key,
     required this.bytes,
+    this.profile,
+    this.avatar,
     this.online,
     this.size = 40,
-  }) : profile = null,
-       avatar = null;
+  });
 
   ChatAvatar.of(ChatSummary chat, {super.key, this.online, this.size = 40})
     : bytes = chat.key,

@@ -2,17 +2,17 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:typed_data';
 
-import 'package:btox/api/toxcore/tox.dart' as api;
-import 'package:btox/api/toxcore/tox_events.dart';
-import 'package:btox/api/toxcore/tox_options.dart' as api_opts;
-import 'package:btox/ffi/generated/toxcore.ffi.dart' as ffi_gen;
-import 'package:btox/ffi/tox_library.ffi.dart' as tox_lib;
-import 'package:btox/ffi/toxcore.dart';
-import 'package:btox/packets/messagepack.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
 import 'package:mockito/mockito.dart';
+import 'package:toxcore/ffi/generated/toxcore.ffi.dart' as ffi_gen;
+import 'package:toxcore/ffi/tox_library.ffi.dart' as tox_lib;
+import 'package:toxcore/ffi/toxcore.dart';
+import 'package:toxcore/messagepack.dart';
+import 'package:toxcore/tox.dart' as api;
+import 'package:toxcore/tox_events.dart';
+import 'package:toxcore/tox_options.dart' as api_opts;
 
 import 'toxcore_test.mocks.dart';
 
@@ -28,6 +28,7 @@ void main() {
     provideDummy<ffi.Pointer<ffi_gen.Tox_Options>>(ffi.nullptr);
     provideDummy<ffi.Pointer<ffi_gen.Tox>>(ffi.nullptr);
     provideDummy<ffi.Pointer<ffi_gen.Tox_Events>>(ffi.nullptr);
+    provideDummy<ffi.Pointer<ffi_gen.Tox_Group_State>>(ffi.nullptr);
     provideDummy<ffi.Pointer<ffi_gen.Tox_Iterate_Options>>(ffi.nullptr);
     provideDummy<ffi.Pointer<ffi.Uint8>>(ffi.nullptr);
     provideDummy<ffi.Pointer<ffi.Char>>(ffi.nullptr);
@@ -53,7 +54,6 @@ void main() {
       when(mockFfi.tox_options_new(any)).thenReturn(optionsPtr);
       when(mockFfi.tox_new(optionsPtr, any)).thenReturn(toxPtr);
 
-      // ignore: argument_type_not_assignable
       final toxcore = Toxcore(lib, const api_opts.ToxOptions());
 
       expect(toxcore, isNotNull);
@@ -68,7 +68,6 @@ void main() {
       final toxPtr = safePtr<ffi_gen.Tox>();
       when(mockFfi.tox_new(any, any)).thenReturn(toxPtr);
 
-      // ignore: argument_type_not_assignable
       final toxcore = Toxcore(lib, const api_opts.ToxOptions());
       toxcore.kill();
 
@@ -87,10 +86,12 @@ void main() {
             return true;
           });
 
-      // ignore: argument_type_not_assignable
       final toxcore = Toxcore(lib, const api_opts.ToxOptions());
 
-      expect(toxcore.friendGetPublicKey(7).bytes, List.generate(32, (i) => i));
+      expect(
+        toxcore.friendGetPublicKey(const api.FriendNumber(7)).bytes,
+        List.generate(32, (i) => i),
+      );
     });
 
     test('turns toxcore errors into ApiException', () {
@@ -107,11 +108,10 @@ void main() {
             return false;
           });
 
-      // ignore: argument_type_not_assignable
       final toxcore = Toxcore(lib, const api_opts.ToxOptions());
 
       expect(
-        () => toxcore.friendGetPublicKey(3),
+        () => toxcore.friendGetPublicKey(const api.FriendNumber(3)),
         throwsA(isA<api.ApiException>()),
       );
     });
@@ -130,14 +130,12 @@ void main() {
         ),
       ).thenReturn(9);
 
-      // ignore: argument_type_not_assignable
       final toxcore = Toxcore(lib, const api_opts.ToxOptions());
 
       expect(
         toxcore.friendSendMessage(
-          5,
-          // ignore: argument_type_not_assignable
-          ffi_gen.Tox_Message_Type.TOX_MESSAGE_TYPE_NORMAL,
+          const api.FriendNumber(5),
+          api.MessageType.normal,
           utf8.encode('Grüße'),
         ),
         9,
@@ -157,10 +155,9 @@ void main() {
         udpEnabled: false,
         localDiscoveryEnabled: true,
         savedata: Uint8List.fromList(List.filled(3, 0)),
-        savedataType: Tox_Savedata_Type.TOX_SAVEDATA_TYPE_SECRET_KEY,
+        savedataType: api.OptionsSavedataType.secretKey,
       );
 
-      // ignore: argument_type_not_assignable
       Toxcore(lib, toxOptions);
 
       verify(mockFfi.tox_options_set_experimental_owned_data(optionsPtr, true))
@@ -172,7 +169,7 @@ void main() {
       verify(
         mockFfi.tox_options_set_savedata_type(
           optionsPtr,
-          ffi_gen.Tox_Savedata_Type.TOX_SAVEDATA_TYPE_SECRET_KEY,
+          ffi_gen.Tox_Options_Savedata_Type.TOX_OPTIONS_SAVEDATA_TYPE_SECRET_KEY,
         ),
       ).called(1);
       verify(mockFfi.tox_options_set_savedata_data(optionsPtr, any, 3))
@@ -189,7 +186,7 @@ void main() {
       packer.packListLength(1);
       packer.packListLength(2);
       packer.packInt(
-        ffi_gen.Tox_Event_Type.TOX_EVENT_SELF_CONNECTION_STATUS.value,
+        ffi_gen.Tox_Event_Type.TOX_EVENT_TYPE_SELF_CONNECTION_STATUS.value,
       );
       packer.packInt(Tox_Connection.TOX_CONNECTION_UDP.value);
       final bytes = packer.takeBytes();
@@ -209,18 +206,44 @@ void main() {
         return true;
       });
 
-      // ignore: argument_type_not_assignable
       final toxcore = Toxcore(lib, const api_opts.ToxOptions());
       final events = toxcore.iterate();
 
       expect(events.length, 1);
       expect(events, [
         const ToxEventSelfConnectionStatus(
-          connectionStatus: Tox_Connection.TOX_CONNECTION_UDP,
+          connectionStatus: api.Connection.udp,
         ),
       ]);
 
       verify(mockFfi.tox_events_free(eventsHandle)).called(1);
+    });
+
+    test('groupGetState reads state bytes with the buffer size', () {
+      final toxPtr = safePtr<ffi_gen.Tox>();
+      when(mockFfi.tox_new(any, any)).thenReturn(toxPtr);
+
+      final stateHandle = safePtr<ffi_gen.Tox_Group_State>();
+      final bytes = Uint8List.fromList([1, 2, 3, 4]);
+      when(mockFfi.tox_group_get_state(toxPtr, 7, any)).thenReturn(stateHandle);
+      when(mockFfi.tox_group_state_bytes_size(stateHandle))
+          .thenReturn(bytes.length);
+      when(
+        mockFfi.tox_group_state_get_bytes(
+          stateHandle,
+          any,
+          bytes.length,
+          ffi.nullptr,
+        ),
+      ).thenAnswer((invocation) {
+        final ptr = invocation.positionalArguments[1] as ffi.Pointer<ffi.Uint8>;
+        ptr.asTypedList(bytes.length).setAll(0, bytes);
+        return true;
+      });
+
+      final toxcore = Toxcore(lib, const api_opts.ToxOptions());
+      expect(toxcore.groupGetState(const api.GroupNumber(7)), bytes);
+      verify(mockFfi.tox_group_state_free(stateHandle)).called(1);
     });
   });
 }

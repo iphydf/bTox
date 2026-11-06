@@ -8,9 +8,11 @@
 extern "C" {
 #endif
 
-/* A [width] by [height] NV12 picture, its planes' rows [luma_stride] and
- * [chroma_stride] bytes apart, as an I420 frame from malloc. NULL without
- * memory. */
+/*
+ * Convert a [width] by [height] NV12 image (row strides [luma_stride] and
+ * [chroma_stride] bytes) into a malloc-allocated I420 frame. Returns NULL on
+ * allocation failure.
+ */
 uint8_t *btox_nv12_to_i420(const uint8_t *luma, size_t luma_stride,
                            const uint8_t *chroma, size_t chroma_stride,
                            size_t width, size_t height);

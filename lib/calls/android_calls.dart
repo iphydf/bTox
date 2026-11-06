@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:btox/calls/call_info.dart';
 import 'package:btox/calls/calls.dart';
-import 'package:btox/calls/plugin_call_media.dart';
+import 'package:btox/l10n/system_l10n.dart';
 import 'package:btox/models/id.dart';
 import 'package:btox/models/persistence.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -47,7 +47,7 @@ final class AndroidCallNotifier implements CallNotifier {
           actions: [
             AndroidNotificationAction(
               declineAction,
-              l10n.declineCall,
+              l10n.decline,
               cancelNotification: true,
             ),
             AndroidNotificationAction(

@@ -3,17 +3,9 @@
     "@defaultContactName": {
         "description": "The default name for a contact when the name is not yet known"
     },
-    "addContact": "Añadir contacto",
-    "@addContact": {
-        "description": "The text for the button to add a contact"
-    },
     "message": "Mensaje",
     "@message": {
         "description": "The text for the message field"
-    },
-    "messageInput": "Mensaje Tox",
-    "@messageInput": {
-        "description": "The placeholder text for the message input field"
     },
     "re": "Re: {message}",
     "@re": {
@@ -31,7 +23,7 @@
     },
     "defaultAddContactMessage": "Hola, soy {nick}, ¡ven a charlar conmigo en bTox!",
     "@defaultAddContactMessage": {
-        "description": "The default message to send when adding a contact",
+        "description": "The default message to send when adding a friend",
         "placeholders": {
             "nick": {
                 "type": "String",
@@ -55,7 +47,7 @@
     },
     "add": "Añadir",
     "@add": {
-        "description": "The text for the button to add a contact"
+        "description": "The title of the page that adds friends and groups"
     },
     "toxIdLengthError": "Debe tener {length} caracteres hexadecimales",
     "@toxIdLengthError": {
@@ -79,9 +71,9 @@
     "@menuSettings": {
         "description": "The text for the settings menu item"
     },
-    "nickLengthError": "El apodo debe tener entre 1 y {max} caracteres",
+    "nickLengthError": "El nombre debe tener entre 1 y {max} caracteres",
     "@nickLengthError": {
-        "description": "The error message when the nickname is too short or too long",
+        "description": "The error message when the name of a profile is too short or too long",
         "placeholders": {
             "max": {
                 "type": "int",
@@ -99,17 +91,13 @@
             }
         }
     },
-    "profileTextFieldNick": "Apodo",
-    "@profileTextFieldNick": {
-        "description": "The text for the nickname field"
-    },
     "profileTextFieldUserStatusMessage": "Mensaje de estado",
     "@profileTextFieldUserStatusMessage": {
         "description": "The text for the status message field"
     },
-    "avatarChoose": "Elegir imagen",
+    "avatarChoose": "Añadir imagen",
     "@avatarChoose": {
-        "description": "The button that picks a picture to make the account's avatar"
+        "description": "The button that picks a picture for a profile without one"
     },
     "avatarRemove": "Quitar imagen",
     "@avatarRemove": {
@@ -119,17 +107,9 @@
     "@avatarUnusable": {
         "description": "Shown when a picked picture can't be made the account's avatar"
     },
-    "applyChanges": "Aplicar cambios",
-    "@applyChanges": {
-        "description": "The text for the button to apply changes"
-    },
-    "applied": "Aplicado",
-    "@applied": {
-        "description": "The text when changes have been applied"
-    },
     "newProfile": "Nuevo perfil",
     "@newProfile": {
-        "description": "The title text for the create profile dialog"
+        "description": "The title of the page that creates a profile"
     },
     "create": "Crear",
     "@create": {
@@ -143,7 +123,7 @@
     "@deleteProfile": {
         "description": "The text for the delete profile menu item"
     },
-    "deleteProfileMessage": "¿Estás seguro de querer borrar tu perfil \"{name}\"? Esta acción no se puede deshacer. Eliminará todos tus contactos y mensajes. Asegúrate de tener una copia de seguridad.",
+    "deleteProfileMessage": "Esto borrará \"{name}\", su ID Tox y sus chats de este dispositivo. Asegúrate de tener una copia de seguridad.",
     "@deleteProfileMessage": {
         "description": "The message to confirm the deletion of a profile",
         "placeholders": {
@@ -173,7 +153,7 @@
     },
     "copyToxId": "Copiar ID Tox",
     "@copyToxId": {
-        "description": "The tooltip for copying your own Tox ID"
+        "description": "The button that copies your own Tox ID"
     },
     "toxIdCopied": "ID Tox copiado",
     "@toxIdCopied": {
@@ -185,37 +165,29 @@
     },
     "logoutMessage": "{name} dejará de recibir mensajes hasta que vuelvas a iniciar sesión.",
     "@logoutMessage": {
-        "description": "Asks whether to sign the current account out",
+        "description": "Asks whether to sign the profile out",
         "placeholders": {
             "name": {
                 "type": "String",
                 "example": "Alice"
             }
         }
-    },
-    "acceptFriendRequest": "Aceptar solicitud de amistad",
-    "@acceptFriendRequest": {
-        "description": "The tooltip for accepting an incoming friend request"
-    },
-    "rejectFriendRequest": "Rechazar solicitud de amistad",
-    "@rejectFriendRequest": {
-        "description": "The tooltip for rejecting an incoming friend request"
     },
     "online": "En línea",
     "@online": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is online"
     },
     "offline": "Desconectado",
     "@offline": {
-        "description": "A contact's connection state, for screen readers"
+        "description": "Under the name of a profile or a friend that is offline"
     },
-    "deleteContact": "Borrar contacto",
-    "@deleteContact": {
-        "description": "The title of the dialog for deleting a contact"
+    "removeFriend": "Eliminar amigo",
+    "@removeFriend": {
+        "description": "The button on a friend's page, and the title of its dialog"
     },
-    "deleteContactMessage": "¿Borrar a \"{name}\" de tus contactos?",
-    "@deleteContactMessage": {
-        "description": "The message to confirm the deletion of a contact",
+    "removeFriendMessage": "¿Eliminar a \"{name}\"? Más adelante podrá enviarte otra solicitud de amistad.",
+    "@removeFriendMessage": {
+        "description": "The message to confirm removing a friend",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -223,9 +195,9 @@
             }
         }
     },
-    "contactDeleted": "Contacto \"{name}\" borrado",
-    "@contactDeleted": {
-        "description": "The text when a contact has been deleted",
+    "friendRemoved": "Has eliminado a \"{name}\"",
+    "@friendRemoved": {
+        "description": "The text when a friend has been removed",
         "placeholders": {
             "name": {
                 "type": "String",
@@ -259,68 +231,88 @@
     "@profileAlreadyImported": {
         "description": "The error when importing a profile that bTox already has"
     },
-    "exportData": "Exportar datos",
+    "exportData": "Hacer copia de los perfiles",
     "@exportData": {
-        "description": "Settings entry that saves all accounts and messages to a file"
+        "description": "Settings entry that saves profiles and messages to a file"
     },
-    "exportDataHint": "Todas las cuentas y mensajes, cifrados con una contraseña",
+    "exportDataHint": "Perfiles y mensajes, cifrados con una contraseña",
     "@exportDataHint": {
-        "description": "Explanation below the export data setting"
+        "description": "Explanation below the setting to back up profiles"
     },
-    "importData": "Importar datos",
+    "importData": "Importar perfiles",
     "@importData": {
-        "description": "The setting, button and dialog title for importing a bTox export or a .tox profile file"
+        "description": "The title of the dialogs for importing a bTox backup or a .tox file"
     },
-    "importDataHint": "Una exportación de bTox o un perfil Tox de otro cliente",
+    "importDataHint": "Desde una copia de seguridad o un archivo .tox de otra aplicación",
     "@importDataHint": {
-        "description": "Explanation below the import data setting"
+        "description": "Explanation below the setting to restore profiles"
     },
-    "export": "Exportar",
+    "export": "Hacer copia",
     "@export": {
-        "description": "Button that exports data"
+        "description": "Button that makes a backup"
     },
-    "accountsRestored": "{count, plural, =0{La copia no tiene cuentas nuevas} =1{1 cuenta restaurada} other{{count} cuentas restauradas}}",
+    "accountsRestored": "{count, plural, =0{La copia no tiene perfiles nuevos} =1{1 perfil restaurado} other{{count} perfiles restaurados}}",
     "@accountsRestored": {
-        "description": "Shown after importing accounts from a bTox backup",
+        "description": "Shown after importing profiles from a bTox backup",
         "placeholders": {
             "count": {
                 "type": "int"
             }
         }
     },
-    "notAToxProfile": "No es un perfil Tox",
+    "notAToxProfile": "No es un archivo .tox ni una copia de seguridad de bTox",
     "@notAToxProfile": {
-        "description": "The error when the chosen file isn't a Tox profile"
+        "description": "The error when the chosen file can't be imported"
     },
-    "stayOnline": "Seguir en línea al cerrar",
+    "stayOnline": "Seguir en línea",
     "@stayOnline": {
-        "description": "The setting to keep running in the background after closing the app"
+        "description": "The choice to keep running in the background while bTox is closed"
     },
-    "stayOnlineHint": "Mantiene en línea todas las cuentas con sesión iniciada",
+    "stayOnlineHint": "Los mensajes siguen llegando a todos los perfiles con sesión iniciada",
     "@stayOnlineHint": {
         "description": "Explains that stay online applies to every signed-in account"
     },
-    "accounts": "Cuentas",
-    "@accounts": {
-        "description": "The menu item for signing in and managing accounts"
+    "whileClosed": "Mientras está cerrado",
+    "@whileClosed": {
+        "description": "The setting for what bTox does about new messages while it is closed"
     },
-    "appSettings": "Aplicación",
-    "@appSettings": {
-        "description": "The heading of the settings for the whole app"
-    },
-    "accountSettings": "Cuenta: {name}",
-    "@accountSettings": {
-        "description": "The heading of the settings for one account",
+    "wakeThrough": "Despertar con {app}",
+    "@wakeThrough": {
+        "description": "The choice to sleep and let the home device wake bTox through a push app, named app",
         "placeholders": {
-            "name": {
+            "app": {
                 "type": "String",
-                "example": "Alice"
+                "example": "ntfy"
             }
         }
     },
-    "autoAcceptFiles": "Aceptar archivos automáticamente hasta",
+    "wakeThroughHint": "Duerme hasta que el dispositivo principal tenga novedades",
+    "@wakeThroughHint": {
+        "description": "Explains that bTox sleeps until the home device of a linked account has news for it"
+    },
+    "onlyWhileOpen": "Solo mientras está abierto",
+    "@onlyWhileOpen": {
+        "description": "The choice to go offline whenever bTox is closed"
+    },
+    "onlyWhileOpenHint": "Se desconecta al cerrar",
+    "@onlyWhileOpenHint": {
+        "description": "Explains that bTox goes offline when it is closed"
+    },
+    "installPushApp": "Instala una app de push, como ntfy",
+    "@installPushApp": {
+        "description": "Shown in place of the wake choice when no push app is installed; ntfy is an app name"
+    },
+    "wakingNeedsHome": "Solo pueden despertarse los perfiles que funcionan en otro dispositivo",
+    "@wakingNeedsHome": {
+        "description": "Shown in place of the wake choice when some account is not linked to a home device"
+    },
+    "profiles": "Perfiles",
+    "@profiles": {
+        "description": "The heading of the profiles in the menu, and the title of the page to log in to one"
+    },
+    "autoAcceptFiles": "Aceptar archivos sin preguntar",
     "@autoAcceptFiles": {
-        "description": "The setting for the largest incoming file accepted without asking"
+        "description": "The setting for the largest incoming file accepted without asking, over autoAcceptUpTo or never"
     },
     "never": "Nunca",
     "@never": {
@@ -330,10 +322,6 @@
     "@acceptFile": {
         "description": "The button to receive an offered file"
     },
-    "declineFile": "Rechazar",
-    "@declineFile": {
-        "description": "The button to refuse an offered file"
-    },
     "downloadFile": "Descargar",
     "@downloadFile": {
         "description": "The button to fetch a file the account's home device holds"
@@ -342,21 +330,17 @@
     "@fileCancelled": {
         "description": "A file transfer that was declined or stopped"
     },
+    "sendAgain": "Volver a enviar",
+    "@sendAgain": {
+        "description": "Button by a file of ours that was cancelled, to send it from the start"
+    },
     "filePaused": "En pausa hasta que vuelva a estar en línea",
     "@filePaused": {
         "description": "An incoming file that stopped part way, which goes on when the sender sends it again"
     },
-    "udpEnabled": "Usar UDP",
-    "@udpEnabled": {
-        "description": "The setting for Tox's UDP transport"
-    },
     "udpEnabledHint": "Si está desactivado, conecta solo mediante relés TCP",
     "@udpEnabledHint": {
         "description": "Explains turning off UDP"
-    },
-    "ipv6Enabled": "Usar IPv6",
-    "@ipv6Enabled": {
-        "description": "The setting for connecting over IPv6"
     },
     "localDiscoveryEnabled": "Descubrimiento local",
     "@localDiscoveryEnabled": {
@@ -402,7 +386,7 @@
     "@attachCamera": {
         "description": "Button to take a photo to send"
     },
-    "attachGallery": "Galería",
+    "attachGallery": "Imagen",
     "@attachGallery": {
         "description": "Button to choose images to send"
     },
@@ -414,9 +398,9 @@
     "@attachLocation": {
         "description": "Button to send the current location"
     },
-    "linkAccount": "Vincular una cuenta",
-    "@linkAccount": {
-        "description": "Action to use an account that runs on another device"
+    "joinAccount": "Unirse a una cuenta",
+    "@joinAccount": {
+        "description": "The way to add a profile that runs on another device, and the title of its page"
     },
     "pairingLink": "Enlace de vinculación",
     "@pairingLink": {
@@ -429,10 +413,6 @@
     "invalidPairingLink": "Esto no es un enlace de vinculación",
     "@invalidPairingLink": {
         "description": "Error when the pasted text isn't a pairing link"
-    },
-    "link": "Vincular",
-    "@link": {
-        "description": "Button that links an account"
     },
     "linkedAccount": "Cuenta vinculada",
     "@linkedAccount": {
@@ -461,7 +441,7 @@
     },
     "linkFailed": "No se pudo vincular la cuenta",
     "@linkFailed": {
-        "description": "Error when a linked account couldn't be added"
+        "description": "Error when an account from another device couldn't be added"
     },
     "chats": "Chats",
     "@chats": {
@@ -515,7 +495,7 @@
     "@missedCall": {
         "description": "A call that rang here and wasn't answered"
     },
-    "callWithDuration": "{call} · {duration}",
+    "callWithDuration": "{call} ({duration})",
     "@callWithDuration": {
         "description": "A call in a chat, with how long it was",
         "placeholders": {
@@ -550,10 +530,6 @@
     "answerCall": "Contestar",
     "@answerCall": {
         "description": "The button that answers a call"
-    },
-    "declineCall": "Rechazar",
-    "@declineCall": {
-        "description": "The button that declines a call"
     },
     "hangUp": "Colgar",
     "@hangUp": {
@@ -601,7 +577,7 @@
     },
     "relayBotNames": "Nombres de un bot retransmisor",
     "@relayBotNames": {
-        "description": "The action, and its page, that shows the names a bot relays from another chat in a group chat"
+        "description": "In a group's details, and its page: shows the names that a bot relays from another chat"
     },
     "stopRelayBotNames": "Dejar de mostrar los nombres del bot retransmisor",
     "@stopRelayBotNames": {
@@ -619,13 +595,25 @@
     "@callsNotAvailable": {
         "description": "Shown on the Calls tab of a linked account while its home device is offline, or doesn't connect calls to its devices"
     },
-    "notImplemented": "Aún no disponible",
-    "@notImplemented": {
-        "description": "Shown for a menu item that doesn't work yet"
-    },
     "openLinkFailed": "Ninguna app puede abrir este enlace",
     "@openLinkFailed": {
         "description": "Shown when tapping a link in a message opens nothing"
+    },
+    "openFileFailed": "Ninguna app puede abrir este archivo",
+    "@openFileFailed": {
+        "description": "Shown when tapping a file in a chat opens nothing"
+    },
+    "typing": "Escribiendo…",
+    "@typing": {
+        "description": "Under the name of a friend who is typing"
+    },
+    "typingIndicators": "Indicadores de escritura",
+    "@typingIndicators": {
+        "description": "Setting that shows friends typing, and shows them when you type"
+    },
+    "typingIndicatorsHint": "Ves cuándo tus amigos escriben, y ellos ven cuándo escribes tú",
+    "@typingIndicatorsHint": {
+        "description": "Under the typing indicators setting"
     },
     "reply": "Responder",
     "@reply": {
@@ -637,11 +625,11 @@
     },
     "chatDetails": "Detalles del chat",
     "@chatDetails": {
-        "description": "The tooltip of a chat's title, which opens who the chat is with"
+        "description": "The tooltip of the button in a chat that opens who the chat is with"
     },
     "chatMembers": "{count, plural, =1{1 miembro} other{{count} miembros}}",
     "@chatMembers": {
-        "description": "The heading of the people in a group or conference, counting yourself",
+        "description": "How many people are in a group or conference, counting yourself",
         "placeholders": {
             "count": {
                 "type": "int"
@@ -783,6 +771,7 @@
         "description": "On a message's details, when ours was sent"
     },
     "messageSending": "Enviando",
+    "messageNotSent": "No enviado",
     "@messageSending": {
         "description": "On a message's details, in place of messageSent while ours waits to go"
     },
@@ -878,27 +867,17 @@
     "@draftLabel": {
         "description": "Before what is being written in a chat, as the chat list shows it"
     },
-    "messageV3": "ID de mensaje de TRIfA",
-    "@messageV3": {
-        "description": "Setting to read the ID TRIfA adds to its messages"
+    "hideAfterZero": "Ocultar tras un byte cero",
+    "@hideAfterZero": {
+        "description": "Setting to show a friend's message only up to its first zero byte"
     },
-    "messageV3Hint": "Oculta el ID que TRIfA añade a los mensajes y muestra solo una vez un mensaje que reenvía",
-    "@messageV3Hint": {
-        "description": "What reading TRIfA's message IDs does"
-    },
-    "titleWithAccount": "bTox ({name})",
-    "@titleWithAccount": {
-        "description": "The title of the chat list, with the account it shows",
-        "placeholders": {
-            "name": {
-                "type": "String",
-                "example": "Alice"
-            }
-        }
+    "hideAfterZeroHint": "Muestra el resto del mensaje como \"\\0[12 bytes]\"",
+    "@hideAfterZeroHint": {
+        "description": "What hiding the data after a message's first zero byte does"
     },
     "deleteChatToo": "Borrar también para siempre tus mensajes y archivos con este contacto",
     "@deleteChatToo": {
-        "description": "Option when deleting a contact to delete the chat with them too"
+        "description": "Option when removing a friend to delete the chat with them too"
     },
     "profileDeleteFailed": "No se pudo borrar el perfil \"{name}\"",
     "@profileDeleteFailed": {
@@ -956,11 +935,11 @@
     "@merge": {
         "description": "Button that merges the chats"
     },
-    "exported": "Datos exportados",
+    "exported": "Copia de seguridad guardada",
     "@exported": {
         "description": "Shown when the backup was saved"
     },
-    "exportFailed": "No se pudieron exportar los datos",
+    "exportFailed": "No se pudo hacer la copia de seguridad",
     "@exportFailed": {
         "description": "Error when the backup couldn't be made or saved"
     },
@@ -982,15 +961,11 @@
     },
     "ownToxIdError": "Este es tu propio ID Tox",
     "@ownToxIdError": {
-        "description": "Error when adding your own Tox ID as a contact"
-    },
-    "addContactFailed": "No se pudo añadir el contacto",
-    "@addContactFailed": {
-        "description": "Error when a contact couldn't be saved"
+        "description": "Error when adding your own Tox ID as a friend"
     },
     "chatClosed": "Ya no puedes enviar mensajes a este chat",
     "@chatClosed": {
-        "description": "Shown in place of the message input for a deleted contact or a group left"
+        "description": "Shown in place of the message input for a removed friend or a group left"
     },
     "friendRequest": "Solicitud de amistad",
     "@friendRequest": {
@@ -1021,13 +996,13 @@
             }
         }
     },
-    "joinInvite": "Unirse",
-    "@joinInvite": {
-        "description": "The button that joins the chat of an invite"
+    "join": "Unirse",
+    "@join": {
+        "description": "The button that joins a group, or an account of another device"
     },
-    "declineInvite": "Rechazar",
-    "@declineInvite": {
-        "description": "The button that declines an invite to a chat"
+    "decline": "Rechazar",
+    "@decline": {
+        "description": "The button that declines a call, a file, a friend request or an invite"
     },
     "joiningInvite": "Uniéndote…",
     "@joiningInvite": {
@@ -1053,7 +1028,7 @@
     "@retryInvite": {
         "description": "The button that tries joining the chat of an invite again"
     },
-    "chatInAccount": "{chat} · {account}",
+    "chatInAccount": "{chat} ({account})",
     "@chatInAccount": {
         "description": "Title of a chat's notification while several accounts are signed in: the chat, then the account it's in",
         "placeholders": {
@@ -1073,8 +1048,182 @@
     "@noChats": {
         "description": "Shown on the Chats tab when there are no chats"
     },
-    "noChatsHint": "Añade un contacto con el botón + para empezar a chatear",
+    "noChatsHint": "Añade a un amigo por su ID Tox o comparte el tuyo",
     "@noChatsHint": {
         "description": "How to start a first chat, under noChats"
-    }
+    },
+    "messagePrivately": "Escribir en privado",
+    "@messagePrivately": {
+        "description": "Menu item by a group member to write to them alone"
+    },
+    "privately": "en privado",
+    "@privately": {
+        "description": "After a group member's name, over a message they sent to you alone"
+    },
+    "privatelyTo": "En privado a {name}",
+    "@privatelyTo": {
+        "description": "Over a message of yours to one group member alone, and over the input while writing one",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "messageEveryone": "Escribir a todos",
+    "@messageEveryone": {
+        "description": "Tooltip of the button that ends writing to one group member alone"
+    },
+    "privateRecipientLeft": "{name} ha salido del grupo, así que no se envió nada",
+    "@privateRecipientLeft": {
+        "description": "When a message to one group member alone can't go, as they left",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "startGroup": "Crear un grupo",
+    "@startGroup": {
+        "description": "The heading of what starts a new group or conference"
+    },
+    "joinGroup": "Unirse a un grupo público",
+    "@joinGroup": {
+        "description": "The heading of what joins a public group by its chat ID"
+    },
+    "privateGroup": "Grupo privado",
+    "@privateGroup": {
+        "description": "A group only those invited can join"
+    },
+    "publicGroup": "Grupo público",
+    "@publicGroup": {
+        "description": "A group anyone with its chat ID can join"
+    },
+    "conference": "Conferencia",
+    "@conference": {
+        "description": "The older kind of Tox group chat"
+    },
+    "groupName": "Nombre",
+    "@groupName": {
+        "description": "Label of a new group's name field"
+    },
+    "groupNameEmpty": "Un grupo necesita un nombre",
+    "@groupNameEmpty": {
+        "description": "Under an empty group name field"
+    },
+    "groupNameTooLong": "Ese nombre es demasiado largo",
+    "@groupNameTooLong": {
+        "description": "Under a group name longer than Tox takes"
+    },
+    "chatId": "ID del chat",
+    "@chatId": {
+        "description": "Label of the field for a public group's chat ID"
+    },
+    "chatIdInvalid": "Un ID de chat tiene 64 dígitos hexadecimales",
+    "@chatIdInvalid": {
+        "description": "Under a chat ID field holding something else"
+    },
+    "groupPassword": "Contraseña",
+    "@groupPassword": {
+        "description": "Label of the field for a group's password"
+    },
+    "groupPasswordTooLong": "Esa contraseña es demasiado larga",
+    "@groupPasswordTooLong": {
+        "description": "Under a group password longer than Tox takes"
+    },
+    "inviteFriends": "Invitar amigos",
+    "@inviteFriends": {
+        "description": "In a group's details, and the title of the list of friends to invite"
+    },
+    "noFriendsOnline": "No hay amigos conectados",
+    "@noFriendsOnline": {
+        "description": "In the list of friends to invite to a group, when none are online"
+    },
+    "invitedFriend": "Invitado: {name}",
+    "@invitedFriend": {
+        "description": "After inviting a friend to a group",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "leaveChat": "Salir del chat",
+    "leaveChatMessage": "¿Salir de \"{name}\"? Ya no recibirás sus mensajes.",
+    "leave": "Salir",
+    "chatLeft": "Has salido de \"{name}\"",
+    "memberJoined": "{name} se unió al chat",
+    "memberLeft": "{name} salió del chat",
+    "memberRenamed": "{old} ahora se llama {name}",
+    "topicSet": "{name} cambió el tema a \"{topic}\"",
+    "topicSetBySomeone": "El tema ahora es \"{topic}\"",
+    "titleSet": "{name} cambió el nombre del chat a \"{title}\"",
+    "titleSetBySomeone": "El chat ahora se llama \"{title}\"",
+    "memberKicked": "{name} eliminó a {member}",
+    "memberKickedBySomeone": "Se eliminó a {member}",
+    "memberRole": "{name} dio a {member} el rol de {role, select, founder{fundador} moderator{moderador} observer{observador} other{miembro}}",
+    "memberRoleBySomeone": "{member} ahora tiene el rol de {role, select, founder{fundador} moderator{moderador} observer{observador} other{miembro}}",
+    "membersJoined": "{people, select, one{{names} se unió al chat} other{{names} se unieron al chat}}",
+    "membersLeft": "{people, select, one{{names} salió del chat} other{{names} salieron del chat}}",
+    "namesTwo": "{first} y {second}",
+    "namesThree": "{first}, {second} y {third}",
+    "namesMore": "{first}, {second} y {count} más",
+    "groupTopic": "Tema",
+    "topicTooLong": "Ese tema es demasiado largo",
+    "groupSettings": "Ajustes del grupo",
+    "privateGroupHint": "Solo pueden unirse los amigos que invites",
+    "publicGroupHint": "Cualquiera con el ID del chat puede unirse",
+    "topicLock": "Bloquear el tema",
+    "topicLockHint": "Solo los moderadores pueden cambiarlo",
+    "whoCanSpeak": "Quién puede enviar mensajes",
+    "voiceEveryone": "Todos menos los observadores",
+    "voiceModerators": "Los moderadores y tú",
+    "voiceFounder": "Solo tú",
+    "peerLimit": "Límite de miembros",
+    "peerLimitInvalid": "Introduce un número del 1 al {max}",
+    "groupPasswordOn": "Necesaria para unirse",
+    "groupPasswordOff": "Ninguna",
+    "groupPasswordEmptyForNone": "Déjala vacía para no tener ninguna",
+    "makeModerator": "Hacer moderador",
+    "makeUser": "Hacer miembro normal",
+    "makeObserver": "Hacer observador (solo puede leer)",
+    "removeMember": "Quitar del grupo",
+    "removeMemberMessage": "¿Quitar a \"{name}\" del grupo?",
+    "remove": "Quitar",
+    "chatIdCopied": "ID del chat copiado",
+    "autoAcceptUpTo": "Hasta {size}",
+    "accountDevices": "Dispositivos",
+    "thisDevice": "Este dispositivo",
+    "homeDevice": "Dispositivo principal",
+    "lastOnline": "Última conexión {time}",
+    "deviceOnHost": "{app} en {host}",
+    "me": "Yo",
+    "addProfile": "Añadir un perfil",
+    "createNewProfile": "Crear un perfil nuevo",
+    "importFileOrBackup": "Importar un archivo .tox o una copia de seguridad",
+    "joinAccountHint": "Sincronizar los chats de otro dispositivo",
+    "loggedOut": "Sesión cerrada",
+    "avatarChange": "Cambiar imagen",
+    "toxIdHint": "Tus amigos te añaden con esto. Puedes compartirlo sin riesgo.",
+    "addFriendOrGroup": "Añadir un amigo o grupo",
+    "addFriend": "Añadir un amigo",
+    "theirToxId": "Su ID Tox",
+    "sendFriendRequest": "Enviar solicitud de amistad",
+    "orGiveThemYours": "O dale el tuyo",
+    "acceptRequest": "Aceptar",
+    "start": "Crear",
+    "conferenceHint": "Para amigos con aplicaciones sin grupos",
+    "notifications": "Notificaciones",
+    "files": "Archivos",
+    "backup": "Copia de seguridad",
+    "restoreProfiles": "Restaurar perfiles",
+    "chatsFor": "Chats de {name}",
+    "networkFor": "Red de {name}",
+    "proxyRejected": "No se puede usar el proxy {proxy}",
+    "proxyUnreachable": "No se puede conectar con el proxy {proxy}",
+    "onlineOf": "En línea: {online} de {count}",
+    "sayHello": "Saluda a {name}",
+    "noMessages": "Aún no hay mensajes",
+    "withVideo": "Con vídeo",
+    "seeAll": "Ver los {count}",
+    "profileTextFieldNick": "Nombre"
 }

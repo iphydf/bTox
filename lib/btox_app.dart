@@ -26,13 +26,9 @@ final class BtoxApp extends HookConsumerWidget {
       title: 'bTox',
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.blue,
-          brightness: Brightness.dark,
-        ),
-      ),
-      // Browsers have no calls, nor the isolate ports they go through.
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      // Web browsers do not support calls or the isolate ports needed for them.
       builder: (context, child) => leaveSystemSwipes(
         context,
         AnyPlatform.instance.isWeb
@@ -42,6 +38,13 @@ final class BtoxApp extends HookConsumerWidget {
       home: _appContent(ref),
     );
   }
+
+  ThemeData _theme(Brightness brightness) => ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: Colors.blue,
+      brightness: brightness,
+    ),
+  );
 
   Widget _appContent(WidgetRef ref) {
     // Subscribing tells the background service that the UI is open.

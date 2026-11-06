@@ -32,6 +32,24 @@ void main() {
     home = await Home.load(db, await db.watchProfile(profileId).first);
   });
 
+  test('a home loads with a stored event it cannot read', () async {
+    final (id, event, _) = home.store.author(
+      home.account,
+      _me,
+      DateTime(2026),
+      const FactContent(
+        subject: Subject.account(),
+        value: FactValue.name('Me'),
+      ),
+    );
+    await db.addSyncEvents(profileId, [
+      (id, event, Uint8List.fromList([0xc1])),
+    ]);
+
+    final again = await Home.load(db, await db.watchProfile(profileId).first);
+    expect(again.store.eventsIn(again.account), isEmpty);
+  });
+
   test('an event counts once it is saved', () async {
     final failed = await home.record(
       home.account,
@@ -68,7 +86,7 @@ void main() {
       state: FileState.active,
       transferred: 0,
     );
-    // Its row isn't there yet, so its event can't be saved with it.
+    // We cannot store the event because the transfer row does not exist yet.
     await home.startFiles([transfer], 'Me');
     expect(home.store.graphs, isEmpty);
 

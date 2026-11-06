@@ -6,6 +6,8 @@ import 'package:btox/calls/call_video.dart';
 import 'package:btox/l10n/generated/app_localizations.dart';
 import 'package:btox/models/chat_view.dart';
 import 'package:btox/models/crypto.dart';
+import 'package:btox/models/id.dart';
+import 'package:btox/models/persistence.dart';
 import 'package:btox/widgets/call_entry.dart';
 import 'package:btox/widgets/call_video_view.dart';
 import 'package:btox/widgets/circle_identicon.dart';
@@ -14,7 +16,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
-/// A video call goes on without the camera.
+/// Request permission. Video calls can continue without the camera.
 Future<bool> _permitted(BuildContext context, {required bool camera}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l10n = AppLocalizations.of(context)!;
@@ -27,7 +29,7 @@ Future<bool> _permitted(BuildContext context, {required bool camera}) async {
   return false;
 }
 
-/// Android lets the user forbid it.
+/// Android allows the user to disable lock-screen ringing.
 final class RingOverLockScreenBanner extends HookWidget {
   const RingOverLockScreenBanner({super.key});
 
@@ -70,6 +72,18 @@ Future<void> startCall(
   CallCommands.call(chat.profile, friend, video: withVideo);
 }
 
+Future<void> _answer(
+  BuildContext context,
+  Id<Profiles> profile, {
+  bool video = false,
+}) async {
+  if (!await _permitted(context, camera: false) || !context.mounted) {
+    return;
+  }
+  final withVideo = video && await _permitted(context, camera: true);
+  CallCommands.answer(profile, video: withVideo);
+}
+
 String callStatus(AppLocalizations l10n, CallInfo call, DateTime now) =>
     switch (call) {
       CallInfo(connectedAt: final at?) => durationText(now.difference(at)),
@@ -94,7 +108,7 @@ DateTime useNow() {
 final class CallScreen extends HookWidget {
   final CallInfo call;
 
-  /// Shows the chats while the call goes on.
+  /// Show the chat list while the call continues.
   final void Function() onHide;
 
   const CallScreen({super.key, required this.call, required this.onHide});
@@ -105,8 +119,8 @@ final class CallScreen extends HookWidget {
     final theme = Theme.of(context);
     final now = useNow();
     final ringing = call.phase == CallPhase.ringing;
-    // A call shows over the lock screen, as the phone's own do, also once
-    // it's answered there.
+    // Show calls over the lock screen like regular phone calls. They remain
+    // visible after answering there.
     useEffect(() {
       BtoxCallMedia.instance.showOverLockScreen(on: true);
       return () => BtoxCallMedia.instance.showOverLockScreen(on: false);
@@ -124,7 +138,7 @@ final class CallScreen extends HookWidget {
       _ => null,
     };
     final corner = active && call.friendVideo && call.camera;
-    // Over video, text needs its own contrast.
+    // Add extra contrast for text over video.
     final onVideo = background == null
         ? null
         : const TextStyle(
@@ -228,27 +242,20 @@ final class CallScreen extends HookWidget {
                         ? [
                             _CallButton(
                               icon: Icons.call_end,
-                              label: l10n.declineCall,
+                              label: l10n.decline,
                               color: Colors.red,
                               labelStyle: onVideo,
                               onPressed: () => CallCommands.hangUp(profile),
                             ),
-                            _CallButton(
-                              icon: call.video ? Icons.videocam : Icons.call,
-                              label: l10n.answerCall,
-                              color: Colors.green,
-                              labelStyle: onVideo,
-                              onPressed: () async {
-                                if (!await _permitted(context, camera: false) ||
-                                    !context.mounted) {
-                                  return;
-                                }
-                                if (call.video) {
-                                  await _permitted(context, camera: true);
-                                }
-                                CallCommands.answer(profile);
-                              },
-                            ),
+                            for (final video in const [false, true])
+                              _CallButton(
+                                icon: video ? Icons.videocam : Icons.call,
+                                label: video ? l10n.withVideo : l10n.answerCall,
+                                color: Colors.green,
+                                labelStyle: onVideo,
+                                onPressed: () =>
+                                    _answer(context, profile, video: video),
+                              ),
                           ]
                         : [
                             _CallButton(
@@ -377,7 +384,7 @@ String _routeName(AppLocalizations l10n, AudioRoute route) => switch (route) {
 final class _CallButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  // Answering and hanging up have their own colours.
+  // Answer and hang-up buttons use distinct colours.
   final Color? color;
   final bool selected;
   final TextStyle? labelStyle;

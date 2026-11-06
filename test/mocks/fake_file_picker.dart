@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
-/// Picks [bytes], and keeps what is saved there.
+/// Fake [FilePicker] that returns [bytes] and overwrites [bytes] on save.
 final class FakeFilePicker extends FilePicker {
   Uint8List? bytes;
 

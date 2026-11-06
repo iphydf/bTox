@@ -33,7 +33,7 @@ jobs:
       contents: write
     with:
       project-name: btox
-      flutter-version: "3.47.0"
+      flutter-version: "3.47.4"
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
@@ -44,8 +44,8 @@ jobs:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: TokTok/rs-toxcore-c
           path: rs-toxcore-c
@@ -78,11 +78,11 @@ jobs:
     env:
       DEVICE: ${{ matrix.device }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: "3.47.0"
+          flutter-version: "3.47.4"
           cache: true
       - name: Install dependencies
         if: runner.os == 'Linux'
@@ -117,3 +117,6 @@ jobs:
       - name: Run the call test
         run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }}
           flutter test integration_test/call_test.dart -d "$DEVICE"
+      - name: Run the file test
+        if: matrix.device == 'ios'
+        run: flutter test integration_test/files_test.dart -d "$DEVICE"

@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Shows the ongoing call: its screen, as a route on [navigator]'s, or once
-/// that's left, a banner over [child] that brings it back.
+/// Show the active call as a route on [navigator]. If the user leaves that
+/// route, show a banner over [child] to reopen it.
 final class CallOverlay extends HookConsumerWidget {
   final GlobalKey<NavigatorState> navigator;
   final Widget child;
@@ -25,7 +25,8 @@ final class CallOverlay extends HookConsumerWidget {
       null || AppLifecycleState.resumed => true,
       _ => false,
     };
-    // Also as a call starts ringing, in case its host started after the UI.
+    // Also notify when a call begins ringing in case the host started after the
+    // UI.
     useEffect(() {
       CallCommands.shown(shown: shown);
       return null;
@@ -36,14 +37,14 @@ final class CallOverlay extends HookConsumerWidget {
     }, [call?.chat, ringing]);
     final showScreen = call != null && !hidden.value;
     useEffect(() {
-      // Once built, as the navigator may not be yet.
+      // Wait until after build because the navigator may not be ready yet.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         switch ((showScreen, screen.value, navigator.currentState)) {
           case (true, null, final navigator?):
             final route = screen.value = MaterialPageRoute<void>(
               builder: (_) => const _CallScreen(),
             );
-            // Back, or hiding it, leaves it for the banner.
+            // Going back or hiding the screen switches to the banner.
             navigator.push(route).then((_) {
               if (identical(screen.value, route)) {
                 screen.value = null;

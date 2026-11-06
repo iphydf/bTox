@@ -20,7 +20,7 @@ void main() {
   final myToxId = ToxAddress.fromString(
     String.fromCharCodes(Iterable.generate(76, (_) => '0'.codeUnits.first)),
   );
-  // All 1s, but with a valid checksum.
+  // Use all 1s with a valid checksum.
   final friendToxId = ToxAddress.fromString('${'1' * 72}0000');
 
   testWidgets('Jump through all the screens', (WidgetTester tester) async {
@@ -45,8 +45,8 @@ void main() {
             overrides: [
               bootstrapNodesProvider.overrideWith(fakeBootstrapNodesProvider),
               databaseProvider.overrideWith((ref) => db),
-              newKeyPairProvider.overrideWith(
-                (ref) => (mySecretKey, myPublicKey),
+              newIdentityProvider.overrideWith(
+                (ref) => (mySecretKey, myPublicKey, myToxId.nospam),
               ),
               toxProvider(
                 mySecretKey,
@@ -75,12 +75,12 @@ void main() {
           matchesGoldenFile('goldens/contact_list_empty.png'),
         );
 
-        await tester.tap(find.byKey(const Key('addContactButton')));
+        await tester.tap(find.byKey(const Key('addButton')));
         await tester.pumpAndSettle();
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/add_contact.png'),
+          matchesGoldenFile('goldens/add.png'),
         );
 
         // Fill in some letters, not done yet.
@@ -89,7 +89,7 @@ void main() {
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/add_contact_incomplete.png'),
+          matchesGoldenFile('goldens/add_incomplete.png'),
         );
 
         // Fill in the rest of the letters.
@@ -106,7 +106,7 @@ void main() {
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/add_contact_too_long_message.png'),
+          matchesGoldenFile('goldens/add_too_long_message.png'),
         );
 
         // Put an empty message.
@@ -118,7 +118,7 @@ void main() {
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/add_contact_empty_message.png'),
+          matchesGoldenFile('goldens/add_empty_message.png'),
         );
 
         // Fill in a message.
@@ -130,10 +130,10 @@ void main() {
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/add_contact_filled.png'),
+          matchesGoldenFile('goldens/add_filled.png'),
         );
 
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.text('Send friend request'));
         await tester.pumpAndSettle();
 
         await expectLater(
@@ -174,13 +174,7 @@ void main() {
           matchesGoldenFile('goldens/drawer.png'),
         );
 
-        // Tap the header for the profile.
-        await tester.tap(
-          find.descendant(
-            of: find.byType(DrawerHeader),
-            matching: find.byType(ListTile),
-          ),
-        );
+        await tester.tap(find.text('Profile'));
         await tester.pumpAndSettle();
 
         await expectLater(
@@ -201,13 +195,12 @@ void main() {
           matchesGoldenFile('goldens/profile_alice.png'),
         );
 
-        // Press "Apply changes".
-        await tester.tap(find.text('Apply changes'));
+        await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/profile_applied.png'),
+          matchesGoldenFile('goldens/profile_saved.png'),
         );
 
         // Close the profile page (back button).
@@ -232,15 +225,20 @@ void main() {
           matchesGoldenFile('goldens/settings.png'),
         );
 
-        // Press "Delete profile".
-        await tester.scrollUntilVisible(find.text('Delete profile'), 300);
+        await tester.tap(find.byIcon(Icons.arrow_back));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Delete profile'));
+
+        // The title also opens the profile.
+        await tester.tap(find.text('Alice'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Delete this profile'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete this profile'));
         await tester.pumpAndSettle();
 
         await expectLater(
           find.byType(BtoxApp),
-          matchesGoldenFile('goldens/settings_delete.png'),
+          matchesGoldenFile('goldens/profile_delete.png'),
         );
 
         // Explicitly unmount the app to trigger disposal of Riverpod providers

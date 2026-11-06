@@ -10,8 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-// Friends choose avatars, and Flutter may decode all their pixels however
-// small it shows them.
+// Friends choose these avatars. Flutter may decode the full image regardless of
+// display size.
 const _maxPixels = 1 << 22;
 
 /// Shows the identicon of [bytes] until [blob] can be shown.

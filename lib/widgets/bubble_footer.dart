@@ -2,10 +2,10 @@ import 'package:btox/models/chat_view.dart';
 import 'package:flutter/material.dart';
 
 const _kSeenColor = Color(0xFF92DEDA);
-// From the corner of a picture or a map, over it.
+// Inset from the corner when overlaying a picture or map.
 const _kMediaInset = 6.0;
 
-/// When a message was sent and, for ours, how far it got, at the end of its
+/// Show the send time (and delivery status for our messages) at the end of the
 /// bubble.
 final class BubbleFooter extends StatelessWidget {
   final String? time;
@@ -22,7 +22,7 @@ final class BubbleFooter extends StatelessWidget {
     this.onMedia = false,
   });
 
-  /// The footer to show over a picture or a map, in its [Stack]'s corner.
+  /// Position the footer in the corner of a [Stack] over a picture or map.
   Widget overMedia() => Positioned(
     right: _kMediaInset,
     bottom: _kMediaInset,
@@ -41,6 +41,7 @@ final class BubbleFooter extends StatelessWidget {
       ChatContentState.pending => Icons.schedule,
       ChatContentState.sent => Icons.done,
       ChatContentState.delivered || ChatContentState.seen => Icons.done_all,
+      ChatContentState.failed => Icons.error_outline,
     };
     final footer = Row(
       mainAxisSize: MainAxisSize.min,

@@ -1,4 +1,5 @@
 import 'package:btox/db/database.dart';
+import 'package:btox/models/persistence.dart';
 import 'package:btox/providers/database.dart';
 import 'package:btox/providers/profiles.dart';
 import 'package:btox/services/stay_online_policy.dart';
@@ -22,6 +23,7 @@ void main() {
       onStop: () => stops++,
       onAutoStartOnBoot: bootModes.add,
       grace: _grace,
+      wakeLimit: _grace * 4,
     );
     addTearDown(policy.dispose);
   });
@@ -39,12 +41,59 @@ void main() {
     expect(stops, 1);
   });
 
-  test('stays online while the setting is on', () async {
-    policy.stayOnline = true;
+  test('stays online while the setting says so', () async {
+    policy.whileClosed = WhileClosed.stayOnline;
     await _pastGrace();
     expect(stops, 0);
 
-    policy.stayOnline = false;
+    policy.whileClosed = WhileClosed.offline;
+    await _pastGrace();
+    expect(stops, 1);
+  });
+
+  test('waits to be woken only if every account has a home', () async {
+    policy.whileClosed = WhileClosed.wake;
+    await _pastGrace();
+    expect(stops, 0);
+    expect(bootModes, [true]);
+
+    policy.allLinked = true;
+    await _pastGrace();
+    expect(stops, 1);
+    expect(bootModes, [true, false]);
+  });
+
+  test('stays online after waking until the accounts have caught up', () async {
+    policy
+      ..whileClosed = WhileClosed.wake
+      ..allLinked = true
+      ..wake();
+    await _pastGrace();
+    expect(stops, 0);
+
+    policy.caughtUp = true;
+    await _pastGrace();
+    expect(stops, 1);
+  });
+
+  test('stays awake no longer than the limit', () async {
+    policy
+      ..whileClosed = WhileClosed.wake
+      ..allLinked = true
+      ..wake();
+    await _pastGrace();
+    expect(stops, 0);
+
+    await _pastGrace();
+    expect(stops, 1);
+  });
+
+  test('a wake while caught up keeps nothing online', () async {
+    policy
+      ..whileClosed = WhileClosed.wake
+      ..allLinked = true
+      ..caughtUp = true
+      ..wake();
     await _pastGrace();
     expect(stops, 1);
   });
@@ -62,16 +111,16 @@ void main() {
   test('sets the boot mode once known, and again when a UI opens', () {
     policy
       ..uiCount = 1
-      ..stayOnline = null;
+      ..whileClosed = null;
     expect(bootModes, isEmpty);
 
     policy
-      ..stayOnline = true
+      ..whileClosed = WhileClosed.stayOnline
       ..uiCount = 2;
     expect(bootModes, [true, true]);
   });
 
-  group('stayOnlineProvider', () {
+  group('whileClosedProvider', () {
     late Database db;
     late ProviderContainer container;
 
@@ -84,22 +133,22 @@ void main() {
       addTearDown(container.dispose);
     });
 
-    Future<bool?> settled() async {
-      container.listen(stayOnlineProvider, (_, _) {});
+    Future<WhileClosed?> settled() async {
+      container.listen(whileClosedProvider, (_, _) {});
       await container.read(appSettingsProvider.future);
-      return container.read(stayOnlineProvider);
+      return container.read(whileClosedProvider);
     }
 
-    test('is unknown while loading, then on by default', () async {
-      expect(container.read(stayOnlineProvider), isNull);
-      expect(await settled(), isTrue);
+    test('is unknown while loading, then online by default', () async {
+      expect(container.read(whileClosedProvider), isNull);
+      expect(await settled(), WhileClosed.stayOnline);
     });
 
     test('follows the app setting', () async {
       await db.updateAppSettings(
-        const AppSettingsCompanion(stayOnline: Value(false)),
+        const AppSettingsCompanion(whileClosed: Value(WhileClosed.offline)),
       );
-      expect(await settled(), isFalse);
+      expect(await settled(), WhileClosed.offline);
     });
   });
 }

@@ -47,11 +47,11 @@ final class MessageInfoPage extends ConsumerWidget {
           ),
           if (entry.mine) ...[
             ListTile(
-              title: Text(
-                entry.delivery == ChatContentState.pending
-                    ? l10n.messageSending
-                    : l10n.messageSent,
-              ),
+              title: Text(switch (entry.delivery) {
+                ChatContentState.pending => l10n.messageSending,
+                ChatContentState.failed => l10n.messageNotSent,
+                _ => l10n.messageSent,
+              }),
               subtitle: Text(dayAndTimeText(context, entry.timestamp)),
             ),
             if (delivered != null)

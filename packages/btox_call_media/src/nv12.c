@@ -12,7 +12,7 @@ uint8_t *btox_nv12_to_i420(const uint8_t *luma, size_t luma_stride,
   if (frame == NULL) {
     return NULL;
   }
-  /* The luma as it is, the chroma's halves apart. */
+  /* Copy luma unchanged and deinterleave chroma into U and V planes. */
   for (size_t y = 0; y < height; ++y) {
     memcpy(frame + y * width, luma + y * luma_stride, width);
   }

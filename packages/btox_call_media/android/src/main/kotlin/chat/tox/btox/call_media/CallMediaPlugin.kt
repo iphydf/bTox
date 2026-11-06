@@ -23,8 +23,9 @@ import io.flutter.plugin.common.PluginRegistry
 import java.nio.ByteBuffer
 
 /**
- * Each Flutter engine has its own: the background service's runs the audio and
- * rings, the UI's shows the call over the lock screen and asks for permissions.
+ * Each Flutter engine gets a separate instance. The background service instance
+ * runs audio and ringing; the UI instance shows the call over the lock screen
+ * and requests permissions.
  */
 class CallMediaPlugin :
     FlutterPlugin,
@@ -46,7 +47,8 @@ class CallMediaPlugin :
     private var asking: MethodChannel.Result? = null
     private var audio: CallAudio? = null
     private var camera: Camera? = null
-    // The call's foreground service notification, to start it again for the camera.
+    // Saved notification title and channel so we can restart the foreground service
+    // for the camera.
     private var service: Pair<String, String>? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -108,7 +110,7 @@ class CallMediaPlugin :
                             .also { it.start() }
                     result.success(null)
                 } catch (e: Exception) {
-                    // No microphone, or one another app holds.
+                    // No microphone is available (or another app is using it).
                     stop()
                     result.error("audio", e.message, null)
                 }
@@ -156,7 +158,7 @@ class CallMediaPlugin :
                             .also { it.start() }
                     result.success(null)
                 } catch (e: Exception) {
-                    // No camera, or one another app holds.
+                    // No camera is available (or another app is using it).
                     camera = null
                     if (audio != null) {
                         service?.let { CallService.start(context, it.first, it.second, camera = false) }
@@ -190,7 +192,7 @@ class CallMediaPlugin :
         camera = null
     }
 
-    /** And its service, if this engine started it. */
+    /** Stop camera, audio, and the service if this engine started it. */
     private fun stop() {
         camera?.stop()
         camera = null

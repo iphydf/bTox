@@ -1,25 +1,19 @@
-// The analyzer resolves ToxLibrary's conditional export to the stub.
-// ignore_for_file: argument_type_not_assignable
-
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:btox/api/toxcore/tox.dart';
 import 'package:btox/btox_app.dart';
 import 'package:btox/db/database.dart';
-import 'package:btox/ffi/generated/toxcore.ffi.dart' as gen;
-import 'package:btox/ffi/tox_library.ffi.dart' as tox_lib;
-import 'package:btox/ffi/toxcore.dart' show decryptToxSave, isToxSaveEncrypted;
 import 'package:btox/models/crypto.dart';
 import 'package:btox/models/profile_settings.dart';
 import 'package:btox/pages/contact_list_page.dart';
-import 'package:btox/pages/create_profile_page.dart';
+import 'package:btox/pages/select_profile_page.dart';
 import 'package:btox/pages/settings_page.dart';
 import 'package:btox/providers/bootstrap_nodes.dart';
 import 'package:btox/providers/connection_status.dart';
 import 'package:btox/providers/database.dart';
 import 'package:btox/providers/tox.dart';
+import 'package:btox/providers/tox_library.dart';
 import 'package:btox/services/profile_import.dart';
 import 'package:btox/sync/account.dart';
 import 'package:btox/sync/store.dart';
@@ -29,6 +23,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:toxcore/ffi/generated/toxcore.ffi.dart' as gen;
+import 'package:toxcore/ffi/tox_library.ffi.dart' as tox_lib;
+import 'package:toxcore/ffi/toxcore.dart' show decryptToxSave, isToxSaveEncrypted;
+import 'package:toxcore/tox.dart';
 
 import '../mocks/fake_bootstrap_nodes.dart';
 import '../mocks/fake_file_picker.dart';
@@ -130,7 +128,7 @@ void main() {
     FilePicker.platform = FakeFilePicker(_exportFromOtherClient().save);
     final db = Database(NativeDatabase.memory());
     final tox = FakeToxcore();
-    // Drift doesn't progress in the test's fake async zone.
+    // Drift does not progress in the fake async zone.
     await tester.runAsync(
       () => db.addProfile(
         ProfilesCompanion.insert(
@@ -147,7 +145,7 @@ void main() {
         overrides: [
           bootstrapNodesProvider.overrideWith(fakeBootstrapNodesProvider),
           databaseProvider.overrideWith((ref) => db),
-          tox_lib.toxFfiProvider.overrideWith((ref) => _lib),
+          toxFfiProvider.overrideWith((ref) => _lib),
           toxProvider.overrideWith((ref, args) => tox),
         ],
         child: const BtoxApp(),
@@ -155,9 +153,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('New profile'));
+    await tester.tap(find.byTooltip('Add a profile'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Import data'));
+    await tester.tap(find.text('Import a .tox file or backup'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
@@ -181,7 +179,7 @@ void main() {
     await settle(
       tester,
       until: () =>
-          find.byType(CreateProfilePage).evaluate().isEmpty &&
+          find.byType(SelectProfilePage).evaluate().isEmpty &&
           find.text('Profile "Alice" imported').evaluate().isNotEmpty,
     );
     expect(find.byType(ContactListPage), findsOneWidget);
@@ -217,18 +215,17 @@ void main() {
         overrides: [
           connectionStatusProvider.overrideWithValue(null),
           databaseProvider.overrideWith((ref) => source),
-          tox_lib.toxFfiProvider.overrideWith((ref) => _lib),
+          toxFfiProvider.overrideWith((ref) => _lib),
         ],
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Export data'));
-    await tester.tap(find.text('Export data'));
+    await tester.tap(find.text('Back up profiles'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Export'));
+    await tester.tap(find.text('Back up'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'secret');
-    await tester.tap(find.text('Export'));
+    await tester.tap(find.text('Back up'));
     await tester.pumpAndSettle();
     expect(picker.bytes, isNotNull);
     await tester.pumpWidget(const SizedBox());
@@ -240,14 +237,14 @@ void main() {
         overrides: [
           bootstrapNodesProvider.overrideWith(fakeBootstrapNodesProvider),
           databaseProvider.overrideWith((ref) => target),
-          tox_lib.toxFfiProvider.overrideWith((ref) => _lib),
+          toxFfiProvider.overrideWith((ref) => _lib),
           toxProvider.overrideWith((ref, args) => tox),
         ],
         child: const BtoxApp(),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Import data'));
+    await tester.tap(find.text('Import a .tox file or backup'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(
@@ -262,7 +259,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
-    expect(find.text('1 account restored'), findsOneWidget);
+    expect(find.text('1 profile restored'), findsOneWidget);
     final restored = await tester.runAsync(
       () => target.select(target.profiles).get(),
     );

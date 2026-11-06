@@ -4,7 +4,7 @@ import 'package:btox_call_media/src/platform_call_media.dart';
 
 enum AudioRoute { earpiece, speaker, wired, bluetooth }
 
-/// Planes one after the other, without padding.
+/// An I420 frame with contiguous planes and no padding.
 final class I420Frame {
   final int width;
   final int height;
@@ -32,7 +32,7 @@ final class I420Frame {
       Uint8List.sublistView(data, width * height + chromaWidth * chromaHeight);
 }
 
-/// There's none, or another app holds it.
+/// Thrown when a device is missing or used by another app.
 final class CallMediaException implements Exception {
   final String message;
 
@@ -50,9 +50,9 @@ abstract interface class BtoxCallMedia {
 
   Stream<(AudioRoute, Set<AudioRoute>)> get routes;
 
-  /// On Android, also the call's foreground service, whose notification shows
-  /// [title] in [channel]. The audio goes to a headset, else the loudspeaker
-  /// if [speaker], else the earpiece.
+  /// Start call audio. On Android, this also starts the foreground service (its
+  /// notification shows [title] in [channel]). Audio uses a headset, the
+  /// loudspeaker if [speaker] is true, or the earpiece.
   Future<void> start({
     required int sampleRate,
     required int frameSamples,
@@ -63,7 +63,7 @@ abstract interface class BtoxCallMedia {
 
   void play(Uint8List pcm);
 
-  /// Until a headset connects.
+  /// Switch to [route] until a headset connects.
   Future<void> setRoute(AudioRoute route);
 
   Future<void> setRingBack({required bool on});
@@ -75,7 +75,7 @@ abstract interface class BtoxCallMedia {
 
   Stream<I420Frame> get cameraFrames;
 
-  /// Once the audio started.
+  /// Start the camera once audio is running.
   Future<void> startCamera({required bool front});
 
   Future<void> stopCamera();
@@ -83,7 +83,7 @@ abstract interface class BtoxCallMedia {
   /// From the UI, asking if needed.
   Future<bool> requestPermissions({required bool camera});
 
-  /// Since Android 14, the user decides.
+  /// On Android 14 and later, the user controls this permission.
   Future<bool> canRingOverLockScreen();
 
   Future<void> allowRingingOverLockScreen();

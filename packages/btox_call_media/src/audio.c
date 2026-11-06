@@ -10,10 +10,13 @@
 #include "miniaudio.h"
 #include "session.h"
 
-/* How long after a sound the echo canceller still looks for its echo. */
+/*
+ * Tail length in milliseconds (maximum delay the echo canceller checks for an
+ * echo).
+ */
 #define ECHO_TAIL_MS 250
 
-/* How much of the friend's audio may wait to be played. */
+/* Maximum amount of incoming audio queued for playback (in milliseconds). */
 #define PLAYBACK_MS 80
 
 /* The echo canceller works on blocks this long. */
@@ -28,7 +31,7 @@ typedef struct Tone {
   uint32_t cadence[4];
 } Tone;
 
-/* Of a call ringing at the friend's, as phones play it. */
+/* Standard phone tone played while the call rings on the friend's side. */
 static const Tone ring_back_tone = {{440, 480}, 0.1, {2000, 4000, 0, 0}};
 
 /* Of a call ringing here. */
@@ -57,14 +60,16 @@ static struct {
   ma_pcm_rb playback;
   SpeexEchoState *echo;
   SpeexPreprocessState *preprocess;
-  /* The block the echo canceller works on next: what the microphone heard,
-   * and what the speaker played meanwhile. */
+  /*
+   * Next block for the echo canceller (captured microphone audio and
+   * simultaneous speaker playback).
+   */
   int16_t *heard;
   int16_t *played;
   int16_t *clean;
   uint32_t block;
   uint32_t block_fill;
-  /* The frame the microphone's clean sound goes to next. */
+  /* Buffer collecting the next cleaned microphone frame. */
   int16_t *frame;
   uint32_t frame_samples;
   uint32_t frame_fill;
@@ -212,7 +217,7 @@ const char *btox_audio_start(int32_t sample_rate, int32_t frame_samples,
     goto no_session;
   }
   ma_context_config context_config = ma_context_config_init();
-  /* The session set it up. */
+  /* btox_session_start already set up the audio session. */
   context_config.coreaudio.sessionCategory = ma_ios_session_category_none;
   context_config.coreaudio.noAudioSessionActivate = MA_TRUE;
   result = ma_context_init(NULL, 0, &context_config, &call.context);
@@ -322,7 +327,7 @@ void btox_audio_set_ringing(bool on) {
     return;
   }
   ma_context_config context_config = ma_context_config_init();
-  /* As the phone's own ringtone, silent when the phone is. */
+  /* Match the system ringtone so it stays silent when muted. */
   context_config.coreaudio.sessionCategory =
       ma_ios_session_category_solo_ambient;
   if (ma_context_init(NULL, 0, &context_config, &ringing.context) !=
@@ -349,7 +354,7 @@ void btox_audio_set_ringing(bool on) {
 void btox_free(void *buffer) { free(buffer); }
 
 #if !BTOX_IOS
-/* The system chooses where the audio goes, and the user in its settings. */
+/* The OS chooses the audio route (users change it in system settings). */
 bool btox_session_start(bool speaker, btox_routes_cb *on_routes) {
   (void)speaker;
   on_routes(BTOX_ROUTE_SPEAKER, 1 << BTOX_ROUTE_SPEAKER);
@@ -362,7 +367,7 @@ void btox_session_stop(void) {}
 #endif
 
 #if !defined(__APPLE__)
-/* Only Apple's systems ask the user. */
+/* Only Apple platforms prompt the user for permissions. */
 void btox_request_permissions(bool camera, btox_permissions_cb *done) {
   (void)camera;
   done(true);

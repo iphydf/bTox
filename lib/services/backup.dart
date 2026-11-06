@@ -9,15 +9,28 @@ import 'package:drift/drift.dart' show DriftSqlType, Variable;
 
 const _format = 'btox-backup';
 
-/// Tables of the profiles' own rows, by profile ID. Online states are left
-/// out: they're only true while Tox runs.
+/// Return tables storing per-profile rows keyed by profile ID. Live online
+/// states are excluded because they are only valid while Tox runs.
 Iterable<String> _ownedTables(Database db) => [
   for (final table in db.allTables)
     if (table.columnsByName.containsKey('profile_id') && table != db.liveFacts)
       table.actualTableName,
 ];
 
-/// The rows of [profiles] and everything that belongs to them, as JSON.
+/// Return the app [settings] without the push setup of this phone. Another
+/// phone must register with a push app itself. This endpoint would wake the
+/// wrong phone.
+Map<String, Object?> _withoutPush(Map<String, Object?> settings) => {
+  ...settings,
+  if (settings['while_closed'] == WhileClosed.wake.name)
+    'while_closed': WhileClosed.stayOnline.name,
+  'push_app': null,
+  'push_url': null,
+  'push_key': null,
+  'push_auth': null,
+};
+
+/// Export [profiles] and all rows belonging to them as JSON.
 Future<Uint8List> exportBackup(Database db, Set<Id<Profiles>> profiles) {
   final ids = profiles.map((p) => p.value).join(', ');
   Future<List<Map<String, Object?>>> rows(String table, [String where = '1']) =>
@@ -41,8 +54,10 @@ Future<Uint8List> exportBackup(Database db, Set<Id<Profiles>> profiles) {
         'format': _format,
         'schema': db.schemaVersion,
         'tables': {
-          'app_settings': await rows('app_settings'),
-          'cached_bootstrap_nodes': await rows('cached_bootstrap_nodes'),
+          'app_settings': [
+            for (final settings in await rows('app_settings'))
+              _withoutPush(settings),
+          ],
           'profiles': await rows('profiles', 'id IN ($ids)'),
           for (final table in _ownedTables(db)) table: await owned(table),
         },
@@ -51,7 +66,7 @@ Future<Uint8List> exportBackup(Database db, Set<Id<Profiles>> profiles) {
   });
 }
 
-/// A backup's tables, from the database's schema [version].
+/// Backup tables together with the database schema [version].
 typedef Backup = ({int version, Map<String, dynamic> tables});
 
 /// The backup [bytes] are, if they are one.
@@ -70,8 +85,8 @@ Backup? readBackup(Uint8List bytes) {
   }
 }
 
-/// The nicknames of the accounts in a backup, by their ID in it. A linked
-/// account's is `null`: its name syncs from its home device.
+/// Map each backup account ID to its nickname. Linked accounts map to `null`
+/// because their names sync from the home device.
 Map<Object?, String?> backupAccounts(Map<String, dynamic> tables) => {
   for (final Map p in tables['profiles'] as List)
     p['id']: p['home'] == null
@@ -79,9 +94,9 @@ Map<Object?, String?> backupAccounts(Map<String, dynamic> tables) => {
         : null,
 };
 
-/// Adds the [accounts] from a backup that the database doesn't have yet,
-/// with new IDs. Columns the schema no longer has are dropped, and new ones
-/// get their defaults. Returns how many accounts were added.
+/// Import [accounts] from a backup if missing from the database (assigning new
+/// IDs). Removed columns are dropped and new columns use default values. Return
+/// the number of added accounts.
 Future<int> restoreBackup(Database db, Backup backup, Set<Object?> accounts) {
   final tables = backup.tables;
   return db.transaction(() async {
@@ -91,9 +106,8 @@ Future<int> restoreBackup(Database db, Backup backup, Set<Object?> accounts) {
         row.data['public_key'],
     };
 
-    /// Inserts the rows of [table] and returns their new IDs by old ID.
-    /// Rows whose [owner] wasn't added are skipped, and [later] columns are
-    /// left for [relink].
+    /// Insert rows into [table] and map old IDs to new IDs. Skip rows if the
+    /// [owner] was not added and leave [later] columns for [relink].
     Future<Map<Object?, int>> insert(
       String table, {
       bool Function(Map row)? where,
@@ -175,17 +189,16 @@ Future<int> restoreBackup(Database db, Backup backup, Set<Object?> accounts) {
       await insert(
         table,
         owner: ('profile_id', profiles),
-        // Files the backup didn't bring are left out. A linked account's
-        // come from its home device again.
+        // Skip transfers for files missing from the backup. Linked accounts
+        // will download files from the home device.
         where: table == 'transfers'
             ? (row) => attachmentExists(row['path'] as String)
             : null,
-        // An event's ID is its hash, not a row number.
+        // Preserve event IDs because they are hashes rather than row numbers.
         keepIds: table == 'sync_events',
       );
     }
-    await insert('cached_bootstrap_nodes', keepIds: true);
-    // A bTox with accounts keeps its own app settings.
+    // Do not overwrite app settings when accounts already exist.
     final settings = await insert(
       'app_settings',
       where: (_) => fresh,

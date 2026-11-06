@@ -32,12 +32,13 @@ const _kindCall = 16;
 const _kindCallRelay = 17;
 const _kindSelfKey = 18;
 const _kindAvatar = 19;
+const _kindLastOnline = 20;
 
 const _callNone = 0;
 const _callRinging = 1;
 const _callAnswered = 2;
 
-/// What a fact is about.
+/// The entity a fact describes.
 @freezed
 sealed class Subject with _$Subject {
   const factory Subject.account() = AccountSubject;
@@ -46,7 +47,7 @@ sealed class Subject with _$Subject {
   const factory Subject.peer(ChatId chat, PublicKey pk) = PeerSubject;
 }
 
-// Tox's own values, in the order Tox numbers them.
+// These enum values match the numeric order in Tox.
 enum UserStatus { online, away, busy }
 
 enum Connection { none, tcp, udp }
@@ -57,19 +58,19 @@ enum Privacy { public, private }
 
 enum VoiceState { everyone, moderators, founder }
 
-/// A friend's call, as the home device has it.
+/// The current call state with a friend on the home device.
 @freezed
 sealed class CallState with _$CallState {
   const factory CallState.none() = NoCall;
 
-  /// At the home device, for a device to answer.
+  /// Ringing on the home device and waiting for a device to answer.
   const factory CallState.ringing({required bool video}) = RingingCall;
 
-  /// Through one of the account's devices.
+  /// Answered on a device belonging to the account.
   const factory CallState.answered() = AnsweredCall;
 }
 
-/// A subject has at most one value of each kind.
+/// Each subject stores at most a single value per kind.
 @freezed
 sealed class FactValue with _$FactValue {
   const factory FactValue.name(String name) = NameValue;
@@ -86,22 +87,26 @@ sealed class FactValue with _$FactValue {
   const factory FactValue.topicLock(bool locked) = TopicLockValue;
   const factory FactValue.voiceState(VoiceState voiceState) = VoiceStateValue;
   const factory FactValue.joined(bool joined) = JoinedValue;
-  // Our name in a chat, where it has its own.
+  // Our name in a chat that supports per-chat names.
   const factory FactValue.selfName(String name) = SelfNameValue;
   const factory FactValue.present(bool present) = PresentValue;
   const factory FactValue.address(Uint8List address) = AddressValue;
   const factory FactValue.call(CallState state) = CallValue;
 
-  /// The home device connects devices to the account's calls.
+  /// Whether the home device relays calls for other devices.
   const factory FactValue.callRelay(bool relays) = CallRelayValue;
 
-  /// Our key in a group, which is its own.
+  /// Our per-group public key (distinct from the account key).
   const factory FactValue.selfKey(PublicKey key) = SelfKeyValue;
 
   /// Null for none.
   const factory FactValue.avatar(BlobId? blob) = AvatarValue;
 
-  /// From a newer version, or a value this one doesn't know: shows nothing.
+  /// Time a friend was last online, in ms since the epoch. Only for friends
+  /// that are offline.
+  const factory FactValue.lastOnline(int time) = LastOnlineValue;
+
+  /// A fact kind or value unknown to this version; ignored when displayed.
   const factory FactValue.unknown(int kind) = UnknownValue;
 
   const FactValue._();
@@ -127,6 +132,7 @@ sealed class FactValue with _$FactValue {
     CallRelayValue() => _kindCallRelay,
     SelfKeyValue() => _kindSelfKey,
     AvatarValue() => _kindAvatar,
+    LastOnlineValue() => _kindLastOnline,
     UnknownValue(:final kind) => kind,
   };
 }
@@ -179,7 +185,7 @@ final class Facts {
   void set(Subject subject, FactValue value) =>
       (_facts[subject] ??= {})[value.kind] = value;
 
-  /// Takes in live facts: `Present(false)` drops a subject.
+  /// Apply live facts; `Present(false)` removes the subject.
   void update(Iterable<Fact> facts) {
     for (final (subject, value) in facts) {
       if (value == const FactValue.present(false)) {
@@ -236,16 +242,17 @@ ArrayWriter _encodeValue(FactValue value) {
     CallRelayValue(:final relays) => f.flag(relays),
     SelfKeyValue(:final key) => f.bin(key.bytes),
     AvatarValue(:final blob) => f.optBin(blob?.bytes),
-    // Never re-encoded: stores keep the bytes they received.
+    LastOnlineValue(:final time) => f.uint(time),
+    // Never re-encoded; stores retain the exact bytes received.
     UnknownValue() => throw StateError('Unknown values are not written'),
   };
 }
 
-/// The key a subject is stored under.
+/// Encode a subject into its storage key.
 Uint8List encodeSubject(Subject subject) =>
     _addSubject(ArrayWriter(), subject).encode();
 
-/// Decodes what [encodeFact] wrote.
+/// Decode a fact encoded by [encodeFact].
 Fact decodeFact(Uint8List bytes) => decodeExact(bytes, (unpacker) {
   final fields = Fields(unpacker);
   final fact = readFact(fields);
@@ -253,7 +260,7 @@ Fact decodeFact(Uint8List bytes) => decodeExact(bytes, (unpacker) {
   return fact;
 });
 
-/// `[subject, value]`, as a fact or wish's fields.
+/// Encode `[subject, value]` as the fields of a fact or wish.
 ArrayWriter encodeFact(Subject subject, FactValue value) =>
     _addSubject(ArrayWriter(), subject).array(_encodeValue(value));
 
@@ -271,14 +278,20 @@ Subject readSubject(Fields f) => f.variant<Subject>(
       : throw const FormatException('Unknown subject'),
 );
 
-/// Tox's value of [values] that [v] holds, or null for one this version
-/// doesn't know, as one a newer version gave a payload.
-FactValue? _known<T>(List<T> values, Fields v, FactValue Function(T) make) {
+FactValue? _known<T>(List<T> values, Fields v, FactValue Function(T) make) =>
+    switch (knownEnum(values, v)) {
+      final value? => make(value),
+      null => null,
+    };
+
+/// Read a Tox enum entry from [v] using [values]. Returns null for unknown
+/// values (including variants with a payload from a newer version).
+T? knownEnum<T>(List<T> values, Fields v) {
   final index = v.variant<int>((_, payload) {
     payload.end();
     return -1;
   }, (tag) => tag);
-  return index >= 0 && index < values.length ? make(values[index]) : null;
+  return index >= 0 && index < values.length ? values[index] : null;
 }
 
 FactValue readValue(Fields f) => f.variant<FactValue>(
@@ -309,6 +322,7 @@ FactValue readValue(Fields f) => f.variant<FactValue>(
       final blob? => BlobId(blob),
       null => null,
     }),
+    _kindLastOnline => FactValue.lastOnline(v.uint()),
     _ => null,
   },
   FactValue.unknown,

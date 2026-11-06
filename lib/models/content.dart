@@ -14,8 +14,8 @@ const _maxLongitude = 180;
 
 final _geo = RegExp(r'^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$');
 
-/// [content] as a message's text, where it can be one. Until clients can
-/// agree on richer content, locations travel as text.
+/// Return [content] as message text if possible (otherwise null). Until clients
+/// agree on richer formats, locations are encoded as text.
 String? messageTextOf(Content content) => switch (content) {
   TextContent(:final text) => text,
   LocationContent(:final latitude, :final longitude) =>
@@ -27,8 +27,8 @@ String? messageTextOf(Content content) => switch (content) {
 String quoted(String text) =>
     [for (final line in text.split('\n')) '> $line'].join('\n');
 
-/// The content a message's [text] stands for: a place on Earth, or else the
-/// text as it is.
+/// Parse message [text] as a location if it contains valid coordinates;
+/// otherwise return plain text.
 Content contentOfMessage(String text) {
   if (_geo.firstMatch(text) case final match?) {
     final latitude = double.parse(match[1]!);
@@ -47,7 +47,7 @@ sealed class Content {
 
   Map<String, dynamic> toJson();
 
-  /// What the message says, e.g. for copying it.
+  /// Plain-text representation of the message (e.g. for copying).
   String get plainText => switch (this) {
     TextContent(:final text) => text,
     FileContent(:final name) => name,
@@ -56,7 +56,7 @@ sealed class Content {
   };
 }
 
-/// Content as drafts keep it.
+/// JSON converter for storing draft content.
 final class ContentConverter extends TypeConverter<Content, String>
     with JsonTypeConverter2<Content, String, Map<String, dynamic>> {
   const ContentConverter();
@@ -95,7 +95,8 @@ final class ContentConverter extends TypeConverter<Content, String>
 final class ContentListConverter extends TypeConverter<List<Content>, String> {
   const ContentListConverter();
 
-  /// Leaves out what this version can't read, as a newer one's.
+  /// Skip items this version cannot decode (such as content from newer
+  /// versions).
   @override
   List<Content> fromSql(String fromDb) => [
     for (final json in jsonDecode(fromDb) as List) ?_read(json),
@@ -105,7 +106,7 @@ final class ContentListConverter extends TypeConverter<List<Content>, String> {
     try {
       return const ContentConverter().fromJson(json as Map<String, dynamic>);
     } on Object catch (e) {
-      _logger.w('Left out content this version can\'t read: $e');
+      _logger.w('Skipped content that this version cannot read: $e');
       return null;
     }
   }
@@ -152,7 +153,8 @@ sealed class LocationContent extends Content with _$LocationContent {
   ContentType get type => ContentType.location;
 }
 
-/// Answered if it has a [duration], [declined] where it rang.
+/// Answered calls have a [duration]; [declined] is set when rejected while
+/// ringing.
 @freezed
 sealed class CallContent extends Content with _$CallContent {
   const factory CallContent({

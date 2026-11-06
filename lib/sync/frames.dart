@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:btox/api/toxcore/tox_constants.dart';
+import 'package:toxcore/tox_constants.dart';
 
 const syncPacketId = 0xb0;
 const maxSyncMessage = 1 << 20;
@@ -9,7 +9,7 @@ const maxSyncMessage = 1 << 20;
 const _flagFinal = 1;
 const _flagFirst = 2;
 const _header = 2;
-const _maxPayload = toxMaxCustomPacketSize - _header;
+const _maxPayload = toxMaxCustomPacketLength - _header;
 
 List<Uint8List> frames(Uint8List message) => [
   for (int start = 0; start < message.length; start += _maxPayload)
@@ -22,11 +22,11 @@ List<Uint8List> frames(Uint8List message) => [
 ];
 
 final class Reassembler {
-  // Copied, so a message kept doesn't keep the Tox events it came with.
+  // Copy chunks so retained messages do not pin the incoming Tox event buffers.
   final _buffer = BytesBuilder();
   bool _discarding = false;
 
-  /// Returns the message once its final frame has arrived.
+  /// Return the complete message once the final frame arrives.
   Uint8List? push(Uint8List packet) {
     if (packet.length < _header || packet[0] != syncPacketId) {
       throw const FormatException('Not a sync packet');

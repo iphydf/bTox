@@ -13,17 +13,9 @@
   "@defaultContactName": {
     "description": "The default name for a contact when the name is not yet known"
   },
-  "addContact": "Добавяне на контакт",
-  "@addContact": {
-    "description": "The text for the button to add a contact"
-  },
   "message": "Съобщение",
   "@message": {
     "description": "The text for the message field"
-  },
-  "messageInput": "Съобщение в Tox",
-  "@messageInput": {
-    "description": "The placeholder text for the message input field"
   },
   "toxId": "Tox ID",
   "@toxId": {
@@ -31,13 +23,13 @@
   },
   "defaultAddContactMessage": "Здравейте, аз съм {nick}, елате да си поговорим в bTox!",
   "@defaultAddContactMessage": {
-    "description": "The default message to send when adding a contact",
-    "placeholders": {
-      "nick": {
-        "type": "String",
-        "example": "Alice"
+      "description": "The default message to send when adding a friend",
+      "placeholders": {
+          "nick": {
+              "type": "String",
+              "example": "Alice"
+          }
       }
-    }
   },
   "addContactMessageLengthError": "Максимален брой {max} знака ({length} е твърде много)",
   "@addContactMessageLengthError": {
@@ -55,7 +47,7 @@
   },
   "add": "Добавяне",
   "@add": {
-    "description": "The text for the button to add a contact"
+      "description": "The title of the page that adds friends and groups"
   },
   "messageEmptyError": "Съобщението не трябва да бъде празно",
   "@messageEmptyError": {
@@ -69,15 +61,15 @@
   "@menuSettings": {
     "description": "The text for the settings menu item"
   },
-  "nickLengthError": "Псевдонимът трябва да съдържа между 1 и {max} знака",
+  "nickLengthError": "Името трябва да съдържа между 1 и {max} знака",
   "@nickLengthError": {
-    "description": "The error message when the nickname is too short or too long",
-    "placeholders": {
-      "max": {
-        "type": "int",
-        "example": "32"
+      "description": "The error message when the name of a profile is too short or too long",
+      "placeholders": {
+          "max": {
+              "type": "int",
+              "example": "32"
+          }
       }
-    }
   },
   "statusMessageLengthError": "Съобщението за състоянието не може да надвишава {max} знака",
   "@statusMessageLengthError": {
@@ -89,17 +81,13 @@
       }
     }
   },
-  "profileTextFieldNick": "Псевдоним",
-  "@profileTextFieldNick": {
-    "description": "The text for the nickname field"
-  },
   "profileTextFieldUserStatusMessage": "Съобщение за състоянието",
   "@profileTextFieldUserStatusMessage": {
     "description": "The text for the status message field"
   },
-  "avatarChoose": "Избор на снимка",
+  "avatarChoose": "Добавяне на снимка",
   "@avatarChoose": {
-    "description": "The button that picks a picture to make the account's avatar"
+      "description": "The button that picks a picture for a profile without one"
   },
   "avatarRemove": "Премахване на снимката",
   "@avatarRemove": {
@@ -109,17 +97,9 @@
   "@avatarUnusable": {
     "description": "Shown when a picked picture can't be made the account's avatar"
   },
-  "applyChanges": "Прилагане на промените",
-  "@applyChanges": {
-    "description": "The text for the button to apply changes"
-  },
-  "applied": "Приложени",
-  "@applied": {
-    "description": "The text when changes have been applied"
-  },
   "newProfile": "Нов профил",
   "@newProfile": {
-    "description": "The title text for the create profile dialog"
+      "description": "The title of the page that creates a profile"
   },
   "create": "Създаване",
   "@create": {
@@ -151,7 +131,7 @@
       }
     }
   },
-  "deleteProfileMessage": "Желаете ли профила \"{name}\" да бъде премахнат? Действието е необратимо. То ще премахне всички контакти и съобщения. Уверете се, че имате резервно копие.",
+  "deleteProfileMessage": "Това ще премахне \"{name}\", неговия Tox ID и чатовете му от това устройство. Уверете се, че имате резервно копие.",
   "@deleteProfileMessage": {
     "description": "The message to confirm the deletion of a profile",
     "placeholders": {
@@ -173,7 +153,7 @@
   },
   "copyToxId": "Копиране на Tox ID",
   "@copyToxId": {
-    "description": "The tooltip for copying your own Tox ID"
+      "description": "The button that copies your own Tox ID"
   },
   "toxIdCopied": "Tox ID е копиран",
   "@toxIdCopied": {
@@ -185,53 +165,45 @@
   },
   "logoutMessage": "{name} няма да получава съобщения, докато не влезете отново в него.",
   "@logoutMessage": {
-    "description": "Asks whether to sign the current account out",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Alice"
+      "description": "Asks whether to sign the profile out",
+      "placeholders": {
+          "name": {
+              "type": "String",
+              "example": "Alice"
+          }
       }
-    }
-  },
-  "acceptFriendRequest": "Приемане на заявката за приятелство",
-  "@acceptFriendRequest": {
-    "description": "The tooltip for accepting an incoming friend request"
-  },
-  "rejectFriendRequest": "Отхвърляне на заявката за приятелство",
-  "@rejectFriendRequest": {
-    "description": "The tooltip for rejecting an incoming friend request"
   },
   "online": "На линия",
   "@online": {
-    "description": "A contact's connection state, for screen readers"
+      "description": "Under the name of a profile or a friend that is online"
   },
   "offline": "Извън линия",
   "@offline": {
-    "description": "A contact's connection state, for screen readers"
+      "description": "Under the name of a profile or a friend that is offline"
   },
-  "deleteContact": "Премахване на контакт",
-  "@deleteContact": {
-    "description": "The title of the dialog for deleting a contact"
+  "removeFriend": "Премахване на приятел",
+  "@removeFriend": {
+      "description": "The button on a friend's page, and the title of its dialog"
   },
-  "deleteContactMessage": "Да се премахне ли \"{name}\" от контактите Ви?",
-  "@deleteContactMessage": {
-    "description": "The message to confirm the deletion of a contact",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Alice"
+  "removeFriendMessage": "Да се премахне ли \"{name}\"? По-късно може да изпрати нова заявка за приятелство.",
+  "@removeFriendMessage": {
+      "description": "The message to confirm removing a friend",
+      "placeholders": {
+          "name": {
+              "type": "String",
+              "example": "Alice"
+          }
       }
-    }
   },
-  "contactDeleted": "Контактът \"{name}\" е премахнат",
-  "@contactDeleted": {
-    "description": "The text when a contact has been deleted",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Alice"
+  "friendRemoved": "Премахнахте \"{name}\"",
+  "@friendRemoved": {
+      "description": "The text when a friend has been removed",
+      "placeholders": {
+          "name": {
+              "type": "String",
+              "example": "Alice"
+          }
       }
-    }
   },
   "import": "Импортиране",
   "@import": {
@@ -259,68 +231,61 @@
   "@profileAlreadyImported": {
     "description": "The error when importing a profile that bTox already has"
   },
-  "exportData": "Експортиране на данните",
+  "exportData": "Архивиране на профилите",
   "@exportData": {
-    "description": "Settings entry that saves all accounts and messages to a file"
+      "description": "Settings entry that saves profiles and messages to a file"
   },
-  "exportDataHint": "Всички акаунти и съобщения, шифровани с парола",
+  "exportDataHint": "Профили и съобщения, шифровани с парола",
   "@exportDataHint": {
-    "description": "Explanation below the export data setting"
+      "description": "Explanation below the setting to back up profiles"
   },
-  "importData": "Импортиране на данни",
+  "importData": "Импортиране на профили",
   "@importData": {
-    "description": "The setting, button and dialog title for importing a bTox export or a .tox profile file"
+      "description": "The title of the dialogs for importing a bTox backup or a .tox file"
   },
-  "importDataHint": "Експорт от bTox или профил на Tox от друг клиент",
+  "importDataHint": "От резервно копие или от .tox файл от друго приложение",
   "@importDataHint": {
-    "description": "Explanation below the import data setting"
+      "description": "Explanation below the setting to restore profiles"
   },
-  "export": "Експортиране",
+  "export": "Архивиране",
   "@export": {
-    "description": "Button that exports data"
+      "description": "Button that makes a backup"
   },
-  "accountsRestored": "{count, plural, =0{Резервното копие няма нови акаунти} =1{1 акаунт е възстановен} other{{count} акаунта са възстановени}}",
+  "accountsRestored": "{count, plural, =0{Резервното копие няма нови профили} =1{1 профил е възстановен} other{{count} профила са възстановени}}",
   "@accountsRestored": {
-    "description": "Shown after importing accounts from a bTox backup",
-    "placeholders": {
-      "count": {
-        "type": "int"
+      "description": "Shown after importing profiles from a bTox backup",
+      "placeholders": {
+          "count": {
+              "type": "int"
+          }
       }
-    }
   },
-  "notAToxProfile": "Това не е профил на Tox",
+  "notAToxProfile": "Това не е .tox файл или резервно копие на bTox",
   "@notAToxProfile": {
-    "description": "The error when the chosen file isn't a Tox profile"
+      "description": "The error when the chosen file can't be imported"
   },
-  "stayOnline": "Оставане на линия при затваряне",
+  "stayOnline": "Оставане на линия",
   "@stayOnline": {
-    "description": "The setting to keep running in the background after closing the app"
+    "description": "The choice to keep running in the background while bTox is closed"
   },
-  "stayOnlineHint": "Поддържа на линия всички акаунти, в които сте влезли",
+  "stayOnlineHint": "Съобщенията продължават да пристигат за всички профили, в които сте влезли",
   "@stayOnlineHint": {
     "description": "Explains that stay online applies to every signed-in account"
   },
-  "accounts": "Акаунти",
-  "@accounts": {
-    "description": "The menu item for signing in and managing accounts"
+  "whileClosed": "Докато е затворено",
+  "wakeThrough": "Събуждане чрез {app}",
+  "wakeThroughHint": "Спи до новини от основното устройство",
+  "onlyWhileOpen": "Само докато е отворено",
+  "onlyWhileOpenHint": "Излиза от линия при затваряне",
+  "installPushApp": "Инсталирайте push приложение, напр. ntfy",
+  "wakingNeedsHome": "Само профили, които работят на друго устройство, могат да се събуждат",
+  "profiles": "Профили",
+  "@profiles": {
+      "description": "The heading of the profiles in the menu, and the title of the page to log in to one"
   },
-  "appSettings": "Приложение",
-  "@appSettings": {
-    "description": "The heading of the settings for the whole app"
-  },
-  "accountSettings": "Акаунт: {name}",
-  "@accountSettings": {
-    "description": "The heading of the settings for one account",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Alice"
-      }
-    }
-  },
-  "autoAcceptFiles": "Автоматично приемане на файлове до",
+  "autoAcceptFiles": "Приемане на файлове без питане",
   "@autoAcceptFiles": {
-    "description": "The setting for the largest incoming file accepted without asking"
+      "description": "The setting for the largest incoming file accepted without asking, over autoAcceptUpTo or never"
   },
   "never": "Никога",
   "@never": {
@@ -330,10 +295,6 @@
   "@acceptFile": {
     "description": "The button to receive an offered file"
   },
-  "declineFile": "Отхвърляне",
-  "@declineFile": {
-    "description": "The button to refuse an offered file"
-  },
   "downloadFile": "Изтегляне",
   "@downloadFile": {
     "description": "The button to fetch a file the account's home device holds"
@@ -342,21 +303,17 @@
   "@fileCancelled": {
     "description": "A file transfer that was declined or stopped"
   },
+  "sendAgain": "Изпрати отново",
+  "@sendAgain": {
+    "description": "Button by a file of ours that was cancelled, to send it from the start"
+  },
   "filePaused": "На пауза, докато подателят не се появи на линия",
   "@filePaused": {
     "description": "An incoming file that stopped part way, which goes on when the sender sends it again"
   },
-  "udpEnabled": "Използване на UDP",
-  "@udpEnabled": {
-    "description": "The setting for Tox's UDP transport"
-  },
   "udpEnabledHint": "Когато е изключено, връзката е само през TCP релета",
   "@udpEnabledHint": {
     "description": "Explains turning off UDP"
-  },
-  "ipv6Enabled": "Използване на IPv6",
-  "@ipv6Enabled": {
-    "description": "The setting for connecting over IPv6"
   },
   "localDiscoveryEnabled": "Локално откриване",
   "@localDiscoveryEnabled": {
@@ -402,7 +359,7 @@
   "@attachCamera": {
     "description": "Button to take a photo to send"
   },
-  "attachGallery": "Галерия",
+  "attachGallery": "Снимка",
   "@attachGallery": {
     "description": "Button to choose images to send"
   },
@@ -414,13 +371,13 @@
   "@attachLocation": {
     "description": "Button to send the current location"
   },
-  "linkAccount": "Свързване на акаунт",
-  "@linkAccount": {
-    "description": "Action to use an account that runs on another device"
+  "joinAccount": "Присъединяване към акаунт",
+  "@joinAccount": {
+      "description": "The way to add a profile that runs on another device, and the title of its page"
   },
   "pairingLink": "Връзка за сдвояване",
   "@pairingLink": {
-    "description": "Label of the field for another device's pairing link"
+      "description": "Label of the field for another device's pairing link"
   },
   "pairingLinkHelp": "Поставете връзката за сдвояване от устройството, на което работи акаунтът.",
   "@pairingLinkHelp": {
@@ -429,10 +386,6 @@
   "invalidPairingLink": "Това не е връзка за сдвояване",
   "@invalidPairingLink": {
     "description": "Error when the pasted text isn't a pairing link"
-  },
-  "link": "Свързване",
-  "@link": {
-    "description": "Button that links an account"
   },
   "linkedAccount": "Свързан акаунт",
   "@linkedAccount": {
@@ -461,7 +414,7 @@
   },
   "linkFailed": "Акаунтът не можа да бъде свързан",
   "@linkFailed": {
-    "description": "Error when a linked account couldn't be added"
+      "description": "Error when an account from another device couldn't be added"
   },
   "chats": "Чатове",
   "@chats": {
@@ -515,7 +468,7 @@
   "@missedCall": {
     "description": "A call that rang here and wasn't answered"
   },
-  "callWithDuration": "{call} · {duration}",
+  "callWithDuration": "{call} ({duration})",
   "@callWithDuration": {
     "description": "A call in a chat, with how long it was",
     "placeholders": {
@@ -550,10 +503,6 @@
   "answerCall": "Отговор",
   "@answerCall": {
     "description": "The button that answers a call"
-  },
-  "declineCall": "Отхвърляне",
-  "@declineCall": {
-    "description": "The button that declines a call"
   },
   "hangUp": "Затваряне",
   "@hangUp": {
@@ -601,7 +550,7 @@
   },
   "relayBotNames": "Имена от ретранслиращ бот",
   "@relayBotNames": {
-    "description": "The action, and its page, that shows the names a bot relays from another chat in a group chat"
+      "description": "In a group's details, and its page: shows the names that a bot relays from another chat"
   },
   "stopRelayBotNames": "Спиране на показването на имена от ретранслиращия бот",
   "@stopRelayBotNames": {
@@ -619,13 +568,25 @@
   "@callsNotAvailable": {
     "description": "Shown on the Calls tab of a linked account while its home device is offline, or doesn't connect calls to its devices"
   },
-  "notImplemented": "Все още не е налично",
-  "@notImplemented": {
-    "description": "Shown for a menu item that doesn't work yet"
-  },
   "openLinkFailed": "Няма приложение, което да отвори тази връзка",
   "@openLinkFailed": {
     "description": "Shown when tapping a link in a message opens nothing"
+  },
+  "openFileFailed": "Няма приложение, което да отвори този файл",
+  "@openFileFailed": {
+    "description": "Shown when tapping a file in a chat opens nothing"
+  },
+  "typing": "Пише…",
+  "@typing": {
+      "description": "Under the name of a friend who is typing"
+  },
+  "typingIndicators": "Индикатори за писане",
+  "@typingIndicators": {
+    "description": "Setting that shows friends typing, and shows them when you type"
+  },
+  "typingIndicatorsHint": "Виждате кога приятелите Ви пишат, а те виждат кога пишете Вие",
+  "@typingIndicatorsHint": {
+    "description": "Under the typing indicators setting"
   },
   "reply": "Отговор",
   "@reply": {
@@ -637,16 +598,16 @@
   },
   "chatDetails": "Подробности за чата",
   "@chatDetails": {
-    "description": "The tooltip of a chat's title, which opens who the chat is with"
+      "description": "The tooltip of the button in a chat that opens who the chat is with"
   },
   "chatMembers": "{count, plural, =1{1 участник} other{{count} участници}}",
   "@chatMembers": {
-    "description": "The heading of the people in a group or conference, counting yourself",
-    "placeholders": {
-      "count": {
-        "type": "int"
+      "description": "How many people are in a group or conference, counting yourself",
+      "placeholders": {
+          "count": {
+              "type": "int"
+          }
       }
-    }
   },
   "you": "Вие",
   "@you": {
@@ -783,6 +744,7 @@
     "description": "On a message's details, when ours was sent"
   },
   "messageSending": "Изпраща се",
+  "messageNotSent": "Не е изпратено",
   "@messageSending": {
     "description": "On a message's details, in place of messageSent while ours waits to go"
   },
@@ -878,27 +840,17 @@
   "@draftLabel": {
     "description": "Before what is being written in a chat, as the chat list shows it"
   },
-  "messageV3": "ID на съобщенията от TRIfA",
-  "@messageV3": {
-    "description": "Setting to read the ID TRIfA adds to its messages"
+  "hideAfterZero": "Скриване след нулев байт",
+  "@hideAfterZero": {
+    "description": "Setting to show a friend's message only up to its first zero byte"
   },
-  "messageV3Hint": "Скрива ID, което TRIfA добавя към съобщенията, и показва само веднъж съобщение, което изпраща повторно",
-  "@messageV3Hint": {
-    "description": "What reading TRIfA's message IDs does"
-  },
-  "titleWithAccount": "bTox ({name})",
-  "@titleWithAccount": {
-    "description": "The title of the chat list, with the account it shows",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Alice"
-      }
-    }
+  "hideAfterZeroHint": "Показва останалото от съобщението като \"\\0[12 bytes]\"",
+  "@hideAfterZeroHint": {
+    "description": "What hiding the data after a message's first zero byte does"
   },
   "deleteChatToo": "Премахване завинаги и на съобщенията и файловете Ви в чата",
   "@deleteChatToo": {
-    "description": "Option when deleting a contact to delete the chat with them too"
+      "description": "Option when removing a friend to delete the chat with them too"
   },
   "profileDeleteFailed": "Профилът \"{name}\" не можа да бъде премахнат",
   "@profileDeleteFailed": {
@@ -956,11 +908,11 @@
   "@merge": {
     "description": "Button that merges the chats"
   },
-  "exported": "Данните са експортирани",
+  "exported": "Резервното копие е запазено",
   "@exported": {
     "description": "Shown when the backup was saved"
   },
-  "exportFailed": "Данните не можаха да бъдат експортирани",
+  "exportFailed": "Резервното копие не можа да бъде създадено",
   "@exportFailed": {
     "description": "Error when the backup couldn't be made or saved"
   },
@@ -982,15 +934,11 @@
   },
   "ownToxIdError": "Това е Вашият собствен Tox ID",
   "@ownToxIdError": {
-    "description": "Error when adding your own Tox ID as a contact"
-  },
-  "addContactFailed": "Контактът не можа да бъде добавен",
-  "@addContactFailed": {
-    "description": "Error when a contact couldn't be saved"
+      "description": "Error when adding your own Tox ID as a friend"
   },
   "chatClosed": "Вече не можете да изпращате съобщения в този чат",
   "@chatClosed": {
-    "description": "Shown in place of the message input for a deleted contact or a group left"
+      "description": "Shown in place of the message input for a removed friend or a group left"
   },
   "friendRequest": "Заявка за приятелство",
   "@friendRequest": {
@@ -1021,13 +969,13 @@
       }
     }
   },
-  "joinInvite": "Присъединяване",
-  "@joinInvite": {
-    "description": "The button that joins the chat of an invite"
+  "join": "Присъединяване",
+  "@join": {
+      "description": "The button that joins a group, or an account of another device"
   },
-  "declineInvite": "Отхвърляне",
-  "@declineInvite": {
-    "description": "The button that declines an invite to a chat"
+  "decline": "Отхвърляне",
+  "@decline": {
+      "description": "The button that declines a call, a file, a friend request or an invite"
   },
   "joiningInvite": "Присъединяване…",
   "@joiningInvite": {
@@ -1053,7 +1001,7 @@
   "@retryInvite": {
     "description": "The button that tries joining the chat of an invite again"
   },
-  "chatInAccount": "{chat} · {account}",
+  "chatInAccount": "{chat} ({account})",
   "@chatInAccount": {
     "description": "Title of a chat's notification while several accounts are signed in: the chat, then the account it's in",
     "placeholders": {
@@ -1073,8 +1021,182 @@
   "@noChats": {
     "description": "Shown on the Chats tab when there are no chats"
   },
-  "noChatsHint": "Добавете контакт с бутона +, за да започнете чат",
+  "noChatsHint": "Добавете приятел чрез Tox ID или споделете своя",
   "@noChatsHint": {
     "description": "How to start a first chat, under noChats"
-  }
+  },
+    "messagePrivately": "Пиши лично",
+    "@messagePrivately": {
+        "description": "Menu item by a group member to write to them alone"
+    },
+    "privately": "лично",
+    "@privately": {
+        "description": "After a group member's name, over a message they sent to you alone"
+    },
+    "privatelyTo": "Лично до {name}",
+    "@privatelyTo": {
+        "description": "Over a message of yours to one group member alone, and over the input while writing one",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "messageEveryone": "Пиши на всички",
+    "@messageEveryone": {
+        "description": "Tooltip of the button that ends writing to one group member alone"
+    },
+    "privateRecipientLeft": "{name} напусна групата, затова нищо не беше изпратено",
+    "@privateRecipientLeft": {
+        "description": "When a message to one group member alone can't go, as they left",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "startGroup": "Създаване на група",
+    "@startGroup": {
+        "description": "The heading of what starts a new group or conference"
+    },
+    "joinGroup": "Присъедини се към публична група",
+    "@joinGroup": {
+        "description": "The heading of what joins a public group by its chat ID"
+    },
+    "privateGroup": "Частна група",
+    "@privateGroup": {
+        "description": "A group only those invited can join"
+    },
+    "publicGroup": "Публична група",
+    "@publicGroup": {
+        "description": "A group anyone with its chat ID can join"
+    },
+    "conference": "Конференция",
+    "@conference": {
+        "description": "The older kind of Tox group chat"
+    },
+    "groupName": "Име",
+    "@groupName": {
+        "description": "Label of a new group's name field"
+    },
+    "groupNameEmpty": "Групата трябва да има име",
+    "@groupNameEmpty": {
+        "description": "Under an empty group name field"
+    },
+    "groupNameTooLong": "Това име е твърде дълго",
+    "@groupNameTooLong": {
+        "description": "Under a group name longer than Tox takes"
+    },
+    "chatId": "ID на чата",
+    "@chatId": {
+        "description": "Label of the field for a public group's chat ID"
+    },
+    "chatIdInvalid": "ID на чат е 64 шестнадесетични цифри",
+    "@chatIdInvalid": {
+        "description": "Under a chat ID field holding something else"
+    },
+    "groupPassword": "Парола",
+    "@groupPassword": {
+        "description": "Label of the field for a group's password"
+    },
+    "groupPasswordTooLong": "Тази парола е твърде дълга",
+    "@groupPasswordTooLong": {
+        "description": "Under a group password longer than Tox takes"
+    },
+    "inviteFriends": "Покани приятели",
+    "@inviteFriends": {
+        "description": "In a group's details, and the title of the list of friends to invite"
+    },
+    "noFriendsOnline": "Няма приятели на линия",
+    "@noFriendsOnline": {
+        "description": "In the list of friends to invite to a group, when none are online"
+    },
+    "invitedFriend": "{name} е поканен(а)",
+    "@invitedFriend": {
+        "description": "After inviting a friend to a group",
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+  "leaveChat": "Напускане на чата",
+  "leaveChatMessage": "Да се напусне ли \"{name}\"? Повече няма да получавате съобщенията му.",
+  "leave": "Напускане",
+  "chatLeft": "Напуснахте \"{name}\"",
+  "memberJoined": "{name} се присъедини към чата",
+  "memberLeft": "{name} напусна чата",
+  "memberRenamed": "{old} вече се казва {name}",
+  "topicSet": "{name} смени темата на \"{topic}\"",
+  "topicSetBySomeone": "Темата вече е \"{topic}\"",
+  "titleSet": "{name} преименува чата на \"{title}\"",
+  "titleSetBySomeone": "Чатът вече се казва \"{title}\"",
+  "memberKicked": "{name} премахна {member}",
+  "memberKickedBySomeone": "{member} беше премахнат(а)",
+  "memberRole": "{name} направи {member} {role, select, founder{основател} moderator{модератор} observer{наблюдател} other{участник}}",
+  "memberRoleBySomeone": "{member} вече е {role, select, founder{основател} moderator{модератор} observer{наблюдател} other{участник}}",
+  "membersJoined": "{people, select, one{{names} се присъедини към чата} other{{names} се присъединиха към чата}}",
+  "membersLeft": "{people, select, one{{names} напусна чата} other{{names} напуснаха чата}}",
+  "namesTwo": "{first} и {second}",
+  "namesThree": "{first}, {second} и {third}",
+  "namesMore": "{first}, {second} и още {count}",
+  "groupTopic": "Тема",
+  "topicTooLong": "Тази тема е твърде дълга",
+  "groupSettings": "Настройки на групата",
+  "privateGroupHint": "Могат да се присъединят само приятели, които поканите",
+  "publicGroupHint": "Всеки с ID на чата може да се присъедини",
+  "topicLock": "Заключване на темата",
+  "topicLockHint": "Само модераторите могат да я променят",
+  "whoCanSpeak": "Кой може да пише",
+  "voiceEveryone": "Всички освен наблюдателите",
+  "voiceModerators": "Модераторите и Вие",
+  "voiceFounder": "Само Вие",
+  "peerLimit": "Лимит на участниците",
+  "peerLimitInvalid": "Въведете число от 1 до {max}",
+  "groupPasswordOn": "Нужна за присъединяване",
+  "groupPasswordOff": "Няма",
+  "groupPasswordEmptyForNone": "Оставете празно, за да няма",
+  "makeModerator": "Да стане модератор",
+  "makeUser": "Да стане обикновен участник",
+  "makeObserver": "Да стане наблюдател (само чете)",
+  "removeMember": "Премахване от групата",
+  "removeMemberMessage": "Да се премахне ли \"{name}\" от групата?",
+  "remove": "Премахване",
+  "chatIdCopied": "ID на чата е копиран",
+  "autoAcceptUpTo": "До {size}",
+    "accountDevices": "Устройства",
+    "thisDevice": "Това устройство",
+    "homeDevice": "Основно устройство",
+    "lastOnline": "Последно на линия {time}",
+    "deviceOnHost": "{app} на {host}",
+    "me": "Аз",
+    "addProfile": "Добавяне на профил",
+    "createNewProfile": "Създаване на нов профил",
+    "importFileOrBackup": "Импортиране на .tox файл или резервно копие",
+    "joinAccountHint": "Синхронизиране на чатовете от друго устройство",
+    "loggedOut": "Излезли сте",
+    "avatarChange": "Смяна на снимката",
+    "toxIdHint": "С него приятелите Ви добавят. Може спокойно да го споделяте.",
+    "addFriendOrGroup": "Добавяне на приятел или група",
+    "addFriend": "Добавяне на приятел",
+    "theirToxId": "Tox ID на приятеля",
+    "sendFriendRequest": "Изпращане на заявка за приятелство",
+    "orGiveThemYours": "Или дайте своя",
+    "acceptRequest": "Приемане",
+    "start": "Създаване",
+    "conferenceHint": "За приятели с приложения без групи",
+    "notifications": "Известия",
+    "files": "Файлове",
+    "backup": "Резервно копие",
+    "restoreProfiles": "Възстановяване на профили",
+    "chatsFor": "Чатове за {name}",
+    "networkFor": "Мрежа за {name}",
+    "proxyRejected": "Проксито {proxy} не може да се използва",
+    "proxyUnreachable": "Няма връзка с проксито {proxy}",
+    "onlineOf": "На линия: {online} от {count}",
+    "sayHello": "Поздравете {name}",
+    "noMessages": "Все още няма съобщения",
+    "withVideo": "С видео",
+    "seeAll": "Вижте всички {count}",
+    "profileTextFieldNick": "Име"
 }

@@ -37,7 +37,7 @@ internal class CallAudio(
     context: Context,
     sampleRate: Int,
     private val frameSamples: Int,
-    // Where the call goes without a headset: the loudspeaker for video.
+    // Whether to use the loudspeaker without a headset (for video).
     private val speaker: Boolean,
     private val onFrame: (ByteArray) -> Unit,
     private val onRoutes: (Route, Set<Route>) -> Unit,
@@ -120,12 +120,12 @@ internal class CallAudio(
     @Volatile private var running = false
     private var reader: Thread? = null
 
-    // The route asked for, until a headset connects.
+    // The requested route (cleared when a headset connects).
     private var chosen: Route? = null
     private val devices =
         object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-                // As phones do, a headset connecting takes the call.
+                // Switch to a headset when it connects (like a normal phone).
                 if (added.any { routeOf(it.type) in HEADSETS }) {
                     chosen = null
                 }
@@ -201,7 +201,9 @@ internal class CallAudio(
                 .also { it.start() }
     }
 
-    /** Plays as much of [pcm] as there's room for, as a call can't wait. */
+    /**
+     * Play as much of [pcm] as fits without blocking because calls cannot wait.
+     */
     fun play(pcm: ByteBuffer) {
         track.write(pcm, pcm.remaining(), AudioTrack.WRITE_NON_BLOCKING)
     }
@@ -211,7 +213,7 @@ internal class CallAudio(
         ringback.release()
         running = false
         reader?.join()
-        // Each whether or not it started, so the rest is released too.
+        // Skip stop() on unstarted streams so we still release the rest.
         if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
             record.stop()
         }
@@ -256,8 +258,9 @@ internal class CallAudio(
     }
 
     /**
-     * Before Android 12, only the earpiece and the loudspeaker: a wired headset
-     * takes the place of the earpiece by itself.
+     * Return available audio routes. Before Android 12, we only report earpiece
+     * and loudspeaker because a wired headset replaces the earpiece
+     * automatically.
      */
     private fun available(): Map<Route, AudioDeviceInfo?> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

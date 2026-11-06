@@ -13,7 +13,7 @@ abstract class BootstrapNode with _$BootstrapNode {
     required int port,
     required List<int> tcpPorts,
     required PublicKey publicKey,
-    // Whether the list's last check reached it.
+    // Whether the node was reachable in the last list check.
     @Default(true) bool statusTcp,
   }) = _BootstrapNode;
   factory BootstrapNode.fromJson(Map<String, dynamic> json) =>

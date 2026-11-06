@@ -20,7 +20,8 @@ final DynamicLibrary _library = switch (Platform.operatingSystem) {
   'ios' ||
   'macos' => DynamicLibrary.open('btox_call_media.framework/btox_call_media'),
   'windows' => DynamicLibrary.open('btox_call_media.dll'),
-  // Where Flutter bundles it, which the engine's library path may not name.
+  // Flutter bundles the library here; the engine library path may not include
+  // it.
   _ => DynamicLibrary.open(
     '${File(Platform.resolvedExecutable).parent.path}/lib/libbtox_call_media.so',
   ),
@@ -98,8 +99,9 @@ final class NativeCallMedia implements BtoxCallMedia {
   Pointer<Int16> _playback = nullptr;
   var _playbackSamples = 0;
 
-  // Each listener is made once and kept: what the library posts is freed
-  // here, and what's still queued when a listener closes would be lost.
+  // We create each listener once and keep it open. We free native buffers here;
+  // closing a listener would drop queued callbacks without freeing their
+  // buffers.
   late final _onFrame = NativeCallable<_AudioFrame>.listener((
     Pointer<Int16> pcm,
     int samples,
